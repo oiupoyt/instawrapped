@@ -14,15 +14,18 @@ use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
-#[folder = "$CARGO_MANIFEST_DIR/../../web/dist"]
+#[folder = "../../web/dist"]
 #[allow_missing = true]
 struct Assets;
 
 /// `connect-src 'self'` is needed to fetch the .wasm file; there is no
 /// server endpoint that accepts data. `wasm-unsafe-eval` lets the worker
-/// compile WASM without allowing JS `eval`.
+/// compile WASM without allowing JS `eval`. `style-src-attr` permits the
+/// `style=""` attributes Svelte renders (sizes, delays); they cannot run
+/// script or load anything, since every load directive is `'self'`.
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
-worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; \
+worker-src 'self'; connect-src 'self'; style-src 'self'; \
+style-src-attr 'unsafe-inline'; font-src 'self'; \
 img-src 'self' blob: data:; manifest-src 'self'; base-uri 'none'; \
 form-action 'none'; frame-ancestors 'none'";
 
@@ -142,6 +145,10 @@ mod tests {
                 .unwrap();
             assert!(csp.contains("default-src 'none'"));
             assert!(csp.contains("connect-src 'self'"));
+            assert!(
+                csp.contains("style-src 'self';"),
+                "no inline <style> elements"
+            );
             assert!(!csp.contains("http"), "no external origins: {csp}");
             assert_eq!(res.headers()[header::REFERRER_POLICY], "no-referrer");
         }

@@ -1,8 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/wrapped-core"]
+members = ["crates/server","crates/wrapped-core", "crates/wrapped-wasm"]
 
 [workspace.package]
 edition = "2024"
 license = "MIT"
 publish = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"

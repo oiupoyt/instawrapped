@@ -1,0 +1,40 @@
+{
+ "participants": [
+  {
+   "name": "Carol"
+  },
+  {
+   "name": "Alice \u00f0\u009f\u008c\u00b8"
+  },
+  {
+   "name": "Kat \u00c3\u0096"
+  }
+ ],
+ "messages": [
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1748846100000,
+   "is_geoblocked_for_viewer": false,
+   "audio_files": [
+    {
+     "uri": "audio/1.mp4",
+     "creation_timestamp": 1748846100
+    }
+   ]
+  },
+  {
+   "sender_name": "Carol",
+   "timestamp_ms": 1748845800000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Carol sent an attachment.",
+   "share": {
+    "link": "https://www.instagram.com/reel/AbC123/",
+    "original_content_owner": "chef"
+   }
+  }
+ ],
+ "title": "Squad",
+ "is_still_participant": true,
+ "thread_path": "inbox/squad_3003",
+ "magic_words": []
+}

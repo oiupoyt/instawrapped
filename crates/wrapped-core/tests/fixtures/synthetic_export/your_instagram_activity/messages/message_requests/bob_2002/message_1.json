@@ -1,0 +1,43 @@
+{
+ "participants": [
+  {
+   "name": "Bob"
+  },
+  {
+   "name": "Kat \u00c3\u0096"
+  }
+ ],
+ "messages": [
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1767205740000,
+   "is_geoblocked_for_viewer": false,
+   "content": "bye 2025 \u00e2\u009c\u00a8"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1741681800000,
+   "is_geoblocked_for_viewer": false,
+   "content": "\u00e0\u00a4\u00a8\u00e0\u00a4\u00ae\u00e0\u00a4\u00b8\u00e0\u00a5\u008d\u00e0\u00a4\u00a4\u00e0\u00a5\u0087 bob"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1741596000000,
+   "is_geoblocked_for_viewer": false,
+   "content": "nice post caf\u00c3\u00a9"
+  },
+  {
+   "sender_name": "Bob",
+   "timestamp_ms": 1741595400000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Bob sent an attachment.",
+   "share": {
+    "link": "https://www.instagram.com/p/XyZ/"
+   }
+  }
+ ],
+ "title": "Bob",
+ "is_still_participant": true,
+ "thread_path": "message_requests/bob_2002",
+ "magic_words": []
+}

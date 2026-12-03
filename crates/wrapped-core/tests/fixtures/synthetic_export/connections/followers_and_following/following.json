@@ -1,0 +1,31 @@
+{
+ "relationships_following": [
+  {
+   "title": "natgeo",
+   "string_list_data": [
+    {
+     "href": "https://www.instagram.com/_u/natgeo",
+     "timestamp": 1736922600
+    }
+   ]
+  },
+  {
+   "title": "nasa",
+   "string_list_data": [
+    {
+     "href": "https://www.instagram.com/_u/nasa",
+     "timestamp": 1740033000
+    }
+   ]
+  },
+  {
+   "title": "chef",
+   "string_list_data": [
+    {
+     "href": "https://www.instagram.com/_u/chef",
+     "timestamp": 1683268200
+    }
+   ]
+  }
+ ]
+}

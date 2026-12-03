@@ -1,0 +1,101 @@
+{
+ "participants": [
+  {
+   "name": "Alice \u00f0\u009f\u008c\u00b8"
+  },
+  {
+   "name": "Kat \u00c3\u0096"
+  }
+ ],
+ "messages": [
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735961520000,
+   "is_geoblocked_for_viewer": false,
+   "photos": [
+    {
+     "uri": "photos/1.jpg",
+     "creation_timestamp": 1735961520
+    }
+   ]
+  },
+  {
+   "sender_name": "Alice \u00f0\u009f\u008c\u00b8",
+   "timestamp_ms": 1735961400000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Alice \u00f0\u009f\u008c\u00b8 sent an attachment.",
+   "share": {
+    "link": "https://www.instagram.com/reel/AbC123/",
+    "original_content_owner": "chef"
+   }
+  },
+  {
+   "sender_name": "Alice \u00f0\u009f\u008c\u00b8",
+   "timestamp_ms": 1735920060000,
+   "is_geoblocked_for_viewer": false,
+   "content": "yes taco"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735920000000,
+   "is_geoblocked_for_viewer": false,
+   "content": "taco night pls"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735918200000,
+   "is_geoblocked_for_viewer": false,
+   "content": "taco night?"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735792500000,
+   "is_geoblocked_for_viewer": false,
+   "content": "lol that reel \u00f0\u009f\u0098\u0082",
+   "reactions": [
+    {
+     "reaction": "\u00f0\u009f\u0098\u0082",
+     "actor": "Alice \u00f0\u009f\u008c\u00b8"
+    }
+   ]
+  },
+  {
+   "sender_name": "Alice \u00f0\u009f\u008c\u00b8",
+   "timestamp_ms": 1735792200000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Alice \u00f0\u009f\u008c\u00b8 sent an attachment.",
+   "share": {
+    "link": "https://www.instagram.com/reel/AbC123/",
+    "original_content_owner": "chef"
+   }
+  },
+  {
+   "sender_name": "Alice \u00f0\u009f\u008c\u00b8",
+   "timestamp_ms": 1735670520000,
+   "is_geoblocked_for_viewer": false,
+   "content": "hahaha same \u00f0\u009f\u0098\u0082",
+   "reactions": [
+    {
+     "reaction": "\u00e2\u009d\u00a4\u00ef\u00b8\u008f",
+     "actor": "Kat \u00c3\u0096"
+    }
+   ]
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735670400000,
+   "is_geoblocked_for_viewer": false,
+   "content": "happy new year \u00f0\u009f\u008e\u0089\u00f0\u009f\u008e\u0089"
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1735669200000,
+   "is_geoblocked_for_viewer": false,
+   "content": "almost midnight"
+  }
+ ],
+ "title": "Alice \u00f0\u009f\u008c\u00b8",
+ "is_still_participant": true,
+ "thread_path": "inbox/alice_1001",
+ "magic_words": []
+}

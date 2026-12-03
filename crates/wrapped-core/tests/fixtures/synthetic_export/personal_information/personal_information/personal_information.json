@@ -1,0 +1,14 @@
+{
+ "profile_user": [
+  {
+   "string_map_data": {
+    "Username": {
+     "value": "kat.test"
+    },
+    "Name": {
+     "value": "Kat \u00c3\u0096"
+    }
+   }
+  }
+ ]
+}

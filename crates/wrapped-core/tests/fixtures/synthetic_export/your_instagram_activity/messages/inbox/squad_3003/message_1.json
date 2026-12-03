@@ -1,0 +1,47 @@
+{
+ "participants": [
+  {
+   "name": "Carol"
+  },
+  {
+   "name": "Alice \u00f0\u009f\u008c\u00b8"
+  },
+  {
+   "name": "Kat \u00c3\u0096"
+  }
+ ],
+ "messages": [
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1748723580000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Reacted \u00f0\u009f\u0098\u0082 to your message "
+  },
+  {
+   "sender_name": "Alice \u00f0\u009f\u008c\u00b8",
+   "timestamp_ms": 1748723520000,
+   "is_geoblocked_for_viewer": false,
+   "content": "Alice \u00f0\u009f\u008c\u00b8 sent an attachment.",
+   "share": {
+    "link": "https://www.instagram.com/reel/AbC123/",
+    "original_content_owner": "chef"
+   }
+  },
+  {
+   "sender_name": "Kat \u00c3\u0096",
+   "timestamp_ms": 1748723460000,
+   "is_geoblocked_for_viewer": false,
+   "content": "me taco"
+  },
+  {
+   "sender_name": "Carol",
+   "timestamp_ms": 1748723400000,
+   "is_geoblocked_for_viewer": false,
+   "content": "anyone up"
+  }
+ ],
+ "title": "Squad",
+ "is_still_participant": true,
+ "thread_path": "inbox/squad_3003",
+ "magic_words": []
+}

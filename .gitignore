@@ -1,0 +1,15 @@
+/target
+/web/node_modules
+/web/dist
+/web/pkg
+
+# Real Instagram exports must never be committed. Keep them in /exports/.
+/exports/
+/real-data/
+/instagram-*
+/meta-*.zip
+/*.zip
+/your_instagram_activity/
+/connections/
+/personal_information/
+export-shape*.txt

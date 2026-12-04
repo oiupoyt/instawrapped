@@ -18,6 +18,7 @@
   import Follows from "../slides/Follows.svelte";
   import Time from "../slides/Time.svelte";
   import SummaryCard from "./SummaryCard.svelte";
+  import Invite from "../slides/Invite.svelte";
   import { reducedMotion } from "../lib/motion";
   import { teaseMs, type Slide } from "../lib/slides";
   import type { Wrapped } from "../lib/types";
@@ -78,6 +79,7 @@
   {:else if d.kind === "follows"}<Follows follows={d.follows} {enter} />
   {:else if d.kind === "time"}<Time time={d.time} {enter} {setModal} />
   {:else if d.kind === "summary"}<SummaryCard {wrapped} {label} {onreplay} {onexit} />
+  {:else if d.kind === "invite"}<Invite {onreplay} />
   {/if}
   </div>
 </section>

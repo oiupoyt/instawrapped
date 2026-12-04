@@ -1,6 +1,7 @@
 <script lang="ts">
   import { VARIANTS, cardBlob, cardRows, drawCard } from "../lib/card";
   import { reducedMotion } from "../lib/motion";
+  import { INVITE_TEXT, siteUrl } from "../lib/invite";
   import type { Wrapped } from "../lib/types";
 
   let { wrapped, label, onreplay, onexit }: { wrapped: Wrapped; label: string; onreplay: () => void; onexit: () => void } =
@@ -50,7 +51,7 @@
     if (!navigator.canShare?.({ files: [file] })) return save();
     try {
       // Hands the image to the device's share sheet; nothing is uploaded by this page.
-      await navigator.share({ files: [file] });
+      await navigator.share({ files: [file], text: `${INVITE_TEXT} ${siteUrl()}` });
     } catch (e) {
       if ((e as DOMException).name !== "AbortError") status = "Sharing failed. Use Save instead.";
     }

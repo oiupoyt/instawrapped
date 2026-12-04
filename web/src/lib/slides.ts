@@ -37,7 +37,8 @@ export type SlideData =
   | { kind: "liked"; list: NameCount[] }
   | { kind: "follows"; follows: Follows }
   | { kind: "time"; time: TimeSpent }
-  | { kind: "summary" };
+  | { kind: "summary" }
+  | { kind: "invite" };
 
 export interface Slide {
   key: string;
@@ -72,6 +73,7 @@ const THEMES: Record<SlideData["kind"], Theme> = {
   follows: "orange",
   time: "lime",
   summary: "night",
+  invite: "pink",
 };
 const FALLBACK: Theme[] = ["pink", "sky", "orange", "lime", "blue", "cream", "violet"];
 
@@ -171,7 +173,7 @@ export function buildSlides(w: Wrapped, label: string): SlideData[] {
   const f = w.follows;
   if (f && (f.followed ?? 0) + (f.followersGained ?? 0) > 0) out.push({ kind: "follows", follows: f });
   if (w.timeSpent) out.push({ kind: "time", time: w.timeSpent });
-  out.push({ kind: "summary" });
+  out.push({ kind: "summary" }, { kind: "invite" });
   return out;
 }
 
@@ -184,7 +186,9 @@ export function toSlides(data: SlideData[]): Slide[] {
     if (theme === prev) theme = FALLBACK.find((t) => t !== prev && t !== THEMES[data[i + 1]?.kind]) ?? theme;
     prev = theme;
     const tease = TEASES[d.kind] ?? null;
-    const base = d.kind === "summary" ? 0 : ["heatmap", "first-last", "time", "personality", "top-five"].includes(d.kind) ? 9000 : 7000;
+    // The card and invite slides have buttons, so they wait for the user.
+    const still = d.kind === "summary" || d.kind === "invite";
+    const base = still ? 0 : ["heatmap", "first-last", "time", "personality", "top-five"].includes(d.kind) ? 9000 : 7000;
     return { key: d.kind, theme, duration: base && (tease ? base + TEASE_MS : base), tease, data: d };
   });
 }
@@ -192,5 +196,5 @@ export function toSlides(data: SlideData[]): Slide[] {
 export const teaseMs = TEASE_MS;
 
 export function hasStory(data: SlideData[]): boolean {
-  return data.some((d) => d.kind !== "open" && d.kind !== "summary");
+  return data.some((d) => d.kind !== "open" && d.kind !== "summary" && d.kind !== "invite");
 }

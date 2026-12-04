@@ -1,0 +1,168 @@
+<!doctype html>
+<!--
+  Source for public/og.png, the 1200x630 link-preview image. Rendered by
+  scripts/make-brand.mjs with headless Chromium; not part of the app bundle.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: "Bricolage";
+        src: url("../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2") format("woff2-variations");
+        font-weight: 200 800;
+        font-stretch: 75% 100%;
+      }
+      @font-face {
+        font-family: "Space Mono";
+        src: url("../node_modules/@fontsource/space-mono/files/space-mono-latin-700-normal.woff2") format("woff2");
+        font-weight: 700;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #ff4fa3;
+        color: #121212;
+        position: relative;
+        font-family: "Bricolage";
+      }
+      .shape {
+        position: absolute;
+      }
+      .tape {
+        display: inline-block;
+        background: #121212;
+        color: #ff4fa3;
+        font: 700 22px "Space Mono";
+        letter-spacing: 2px;
+        padding: 6px 14px;
+      }
+      .brand {
+        position: absolute;
+        left: 64px;
+        top: 56px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+      .brand img {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        position: absolute;
+        left: 60px;
+        top: 150px;
+        font-weight: 800;
+        text-transform: uppercase;
+        line-height: 0.86;
+        letter-spacing: -0.02em;
+      }
+      h1 span {
+        display: block;
+      }
+      .a {
+        font-size: 132px;
+        font-stretch: 75%;
+      }
+      .b {
+        font-size: 84px;
+        font-stretch: 100%;
+      }
+      .c {
+        font-size: 132px;
+        font-stretch: 75%;
+        color: transparent;
+        -webkit-text-stroke: 3px #121212;
+      }
+      .sticker {
+        position: absolute;
+        right: 120px;
+        top: 250px;
+        width: 230px;
+        height: 230px;
+        transform: rotate(12deg);
+      }
+      .sticker .t {
+        fill: #ff4fa3;
+        font: 700 9.6px "Space Mono";
+        letter-spacing: 0.5px;
+      }
+      .sticker .mid {
+        fill: #ff4fa3;
+        font: 800 condensed 17px "Bricolage";
+        text-anchor: middle;
+      }
+      .band {
+        position: absolute;
+        left: -40px;
+        right: -40px;
+        bottom: 34px;
+        transform: rotate(-2.5deg);
+        background: #121212;
+        color: #fff4e0;
+        font: 800 condensed 40px "Bricolage";
+        text-transform: uppercase;
+        white-space: nowrap;
+        padding: 10px 0;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="shape" style="right: -90px; top: -110px; width: 470px" viewBox="0 0 100 100">
+      <path id="flower" fill="#c8ff3d" />
+    </svg>
+    <svg class="shape" style="left: 520px; top: 410px; width: 170px" viewBox="0 0 100 100">
+      <path fill="none" stroke="#3d2bff" stroke-width="9" stroke-linecap="round" d="M4 50C14 26 24 26 34 50S54 74 64 50S84 26 96 50" />
+    </svg>
+    <svg class="shape" style="left: 860px; top: 70px; width: 90px" viewBox="0 0 100 100">
+      <path fill="none" stroke="#121212" stroke-width="9" d="M50 8A42 42 0 1 1 49.99 8Z" />
+    </svg>
+
+    <div class="brand">
+      <img src="../public/icon.svg" alt="" />
+      <span class="tape">INSTAWRAPPED</span>
+    </div>
+
+    <h1>
+      <span class="a">Your year</span>
+      <span class="b">on Instagram,</span>
+      <span class="c">wrapped.</span>
+    </h1>
+
+    <svg class="sticker" viewBox="0 0 100 100">
+      <path id="burst" fill="#121212" />
+      <defs><path id="arc" d="M50 50m-30 0a30 30 0 1 1 60 0a30 30 0 1 1 -60 0" /></defs>
+      <text class="t"><textPath href="#arc" textLength="186">NOTHING GETS UPLOADED ✶ NOTHING GETS UPLOADED ✶ </textPath></text>
+      <text class="mid" x="50" y="47">100%</text>
+      <text class="mid" x="50" y="63">LOCAL</text>
+    </svg>
+
+    <div class="band">DMs ✶ streaks ✶ late nights ✶ reels ✶ likes ✶ your #1 ✶ DMs ✶ streaks ✶ late nights</div>
+
+    <script>
+      // Same geometry as src/lib/shapes.ts.
+      const polar = (r, a) => `${(50 + r * Math.cos(a)).toFixed(2)},${(50 + r * Math.sin(a)).toFixed(2)}`;
+      const burst = [];
+      for (let i = 0; i < 28; i++) burst.push(polar(i % 2 ? 38 : 50, (Math.PI * i) / 14 - Math.PI / 2));
+      document.getElementById("burst").setAttribute("d", `M${burst.join("L")}Z`);
+      const petals = 10;
+      const r = 50 - 50 * Math.sin(Math.PI / petals) * 0.9;
+      const pr = 50 - r;
+      let d = "";
+      for (let i = 0; i < petals; i++) {
+        const p0 = polar(r, (2 * Math.PI * i) / petals);
+        const p1 = polar(r, (2 * Math.PI * (i + 1)) / petals);
+        d += `${i === 0 ? `M${p0}` : ""}A${pr.toFixed(2)},${pr.toFixed(2)} 0 0 1 ${p1}`;
+      }
+      document.getElementById("flower").setAttribute("d", `${d}Z`);
+    </script>
+  </body>
+</html>

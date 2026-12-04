@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Shape from "./Shape.svelte";
   import { dateLabel, num, rangeLabel } from "../lib/format";
   import type { RangeOptions, Summary } from "../lib/types";
 
@@ -34,118 +35,131 @@
     }
   })();
 
-  const valid = $derived(mode === "year" || (start !== "" && end !== "" && start <= end));
+  const backwards = $derived(mode === "custom" && start !== "" && end !== "" && start > end);
+  const valid = $derived(mode === "year" || (start !== "" && end !== "" && !backwards));
 
   function play() {
-    const opts: RangeOptions =
-      mode === "year" ? { start: `${year}-01-01`, end: `${year}-12-31`, tz } : { start, end, tz };
+    const opts: RangeOptions = mode === "year" ? { start: `${year}-01-01`, end: `${year}-12-31`, tz } : { start, end, tz };
     onplay(opts, rangeLabel(opts.start, opts.end));
   }
 </script>
 
-<main class="page">
-  <header>
-    <p class="label brand">Export loaded</p>
-    <h1 class="display">Pick a range</h1>
-    <p class="found">
-      {num(summary.messages)} messages in {num(summary.threads)} chats and {num(summary.events)} other records{#if summary.firstDate && summary.lastDate},
-        from {dateLabel(summary.firstDate, true)} to {dateLabel(summary.lastDate, true)}{/if}.
-    </p>
-  </header>
+<main class="page t-violet">
+  <Shape kind="flower" x={92} y={10} size={44} spin={40} />
+  <Shape kind="blob" x={4} y={92} size={38} color="var(--pop2)" float />
+  <div class="inner">
+    <header>
+      <p class="fade"><span class="tape label">Export loaded{summary.owner ? `: hi, ${summary.owner}` : ""}</span></p>
+      <h1 class="display mask"><span>Pick your year</span></h1>
+      <p class="found fade" style="--d:150ms">
+        <span class="tape">
+          {num(summary.messages)} messages in {num(summary.threads)} chats and {num(summary.events)} other records{#if summary.firstDate && summary.lastDate},
+            {dateLabel(summary.firstDate, true)} to {dateLabel(summary.lastDate, true)}{/if}.
+        </span>
+      </p>
+    </header>
 
-  <fieldset class="years">
-    <legend class="label">Year</legend>
-    {#each summary.years as y}
-      <button
-        class="chip display"
-        aria-pressed={mode === "year" && year === y}
-        onclick={() => {
-          mode = "year";
-          year = y;
-        }}>{y}</button
-      >
-    {/each}
-    <button class="chip label custom" aria-pressed={mode === "custom"} onclick={() => (mode = "custom")}>
-      Custom range
-    </button>
-  </fieldset>
+    <fieldset class="years">
+      <legend class="sr-only">Range</legend>
+      {#each summary.years as y, i (y)}
+        <button
+          class="chip display pop"
+          style="--d:{200 + i * 80}ms; --tilt:{[-4, 3, -2, 4][i % 4]}deg"
+          aria-pressed={mode === "year" && year === y}
+          onclick={() => {
+            mode = "year";
+            year = y;
+          }}>{y}</button
+        >
+      {/each}
+      <button class="chip custom label pop" style="--d:{200 + summary.years.length * 80}ms" aria-pressed={mode === "custom"} onclick={() => (mode = "custom")}>
+        Custom range
+      </button>
+    </fieldset>
 
-  {#if mode === "custom"}
-    <div class="dates">
-      <label class="label">From <input type="date" bind:value={start} min={summary.firstDate} max={end} /></label>
-      <label class="label">To <input type="date" bind:value={end} min={start} max={summary.lastDate} /></label>
-    </div>
-  {/if}
+    {#if mode === "custom"}
+      <div class="dates">
+        <label class="label">From <input type="date" bind:value={start} min={summary.firstDate} max={summary.lastDate} /></label>
+        <label class="label">To <input type="date" bind:value={end} min={summary.firstDate} max={summary.lastDate} /></label>
+      </div>
+      {#if backwards}<p class="hint-err" role="status">The start date is after the end date. Swap them to continue.</p>{/if}
+    {/if}
 
-  <label class="label tz">
-    Time zone
-    <select bind:value={tz}>
-      {#each zones as z}<option value={z}>{z.replaceAll("_", " ")}</option>{/each}
-    </select>
-    <span class="hint">Days and hours are counted in this zone. It defaults to your device's.</span>
-  </label>
+    <label class="label tz">
+      Time zone
+      <select bind:value={tz}>
+        {#each zones as z (z)}<option value={z}>{z.replaceAll("_", " ")}</option>{/each}
+      </select>
+      <span class="hint">Days and hours are counted in this zone. It starts as your device's.</span>
+    </label>
 
-  <button class="play label" disabled={!valid || busy} onclick={play}>{busy ? "Working…" : "Play my wrapped"}</button>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <button class="play display" disabled={!valid || busy} onclick={play}>{busy ? "Wrapping…" : "Play my wrapped"}</button>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-  {#if summary.warnings.length}
-    <details>
-      <summary class="label">{summary.warnings.length} file{summary.warnings.length > 1 ? "s" : ""} could not be read</summary>
-      <ul>
-        {#each summary.warnings as w}<li>{w}</li>{/each}
-      </ul>
-    </details>
-  {/if}
+    {#if summary.warnings.length}
+      <details>
+        <summary class="label">{summary.warnings.length} file{summary.warnings.length > 1 ? "s" : ""} could not be read</summary>
+        <ul>
+          {#each summary.warnings as w (w)}<li>{w}</li>{/each}
+        </ul>
+      </details>
+    {/if}
 
-  <button class="forget label" onclick={onforget}>Forget this export</button>
+    <button class="forget label" onclick={onforget}>Forget this export</button>
+  </div>
 </main>
 
 <style>
   .page {
-    max-width: 640px;
-    margin: 0 auto;
-    min-height: 100dvh;
-    padding: calc(env(safe-area-inset-top) + 32px) 20px calc(env(safe-area-inset-bottom) + 32px);
+    --enter: 0ms;
+    position: relative;
+    overflow: hidden;
+    min-height: 100svh;
+    background: var(--bg);
+    color: var(--fg);
+    container-type: inline-size;
+    padding: calc(env(safe-area-inset-top) + 40px) 20px calc(env(safe-area-inset-bottom) + 40px);
     display: grid;
-    gap: 28px;
-    align-content: center;
+    align-items: center;
+  }
+  .inner {
+    position: relative;
+    z-index: 2;
+    max-width: 640px;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    gap: 26px;
   }
   header {
     display: grid;
-    gap: 12px;
-  }
-  .brand {
-    color: var(--lime);
+    gap: 14px;
   }
   h1 {
-    font-size: clamp(3rem, 14vw, 5.5rem);
-  }
-  .found {
-    color: #cfcfcf;
+    font-size: min(19cqw, 6.5rem);
   }
   fieldset {
     border: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-  }
-  legend {
-    margin-bottom: 10px;
+    gap: 10px;
   }
   .chip {
-    min-height: 52px;
-    min-width: 88px;
-    padding: 6px 14px;
-    background: none;
-    border: 2px solid #3a3a3a;
-    font-size: 1.6rem;
+    rotate: var(--tilt, 0deg);
+    min-height: 64px;
+    min-width: 108px;
+    padding: 6px 18px;
+    border-radius: 999px;
+    border: 3px solid var(--fg);
+    background: transparent;
+    font-size: 2.2rem;
   }
   .chip.custom {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
   }
   .chip[aria-pressed="true"] {
-    background: var(--lime);
-    border-color: var(--lime);
+    background: var(--pop2);
+    border-color: var(--pop2);
     color: var(--ink);
   }
   .dates {
@@ -160,11 +174,12 @@
   }
   input,
   select {
-    min-height: 48px;
-    padding: 0 12px;
-    background: #141414;
-    border: 2px solid #3a3a3a;
-    border-radius: 0;
+    min-height: 50px;
+    padding: 0 14px;
+    border-radius: 14px;
+    background: var(--cream);
+    color: var(--ink);
+    border: 0;
     font-family: var(--mono);
     text-transform: none;
     letter-spacing: 0;
@@ -174,26 +189,28 @@
     font-weight: 400;
     text-transform: none;
     letter-spacing: 0;
-    color: var(--dim);
+  }
+  .hint-err,
+  .error {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--ink);
+    color: var(--cream);
   }
   .play {
-    min-height: 60px;
-    background: var(--lime);
-    color: var(--ink);
+    min-height: 76px;
+    border-radius: 999px;
     border: 0;
-    font-size: 1rem;
+    background: var(--pop2);
+    color: var(--ink);
+    font-size: min(10cqw, 2.6rem);
+    font-stretch: 100%;
   }
   .play:disabled {
-    opacity: 0.5;
+    opacity: 0.55;
     cursor: default;
   }
-  .error {
-    padding: 14px;
-    border-left: 4px solid var(--orange);
-    background: #1a0f0a;
-  }
   details {
-    color: var(--dim);
     font-size: 0.85rem;
   }
   details ul {
@@ -204,7 +221,6 @@
     min-height: 44px;
     background: none;
     border: 0;
-    color: var(--dim);
     text-decoration: underline;
     text-underline-offset: 0.3em;
   }

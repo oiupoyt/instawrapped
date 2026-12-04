@@ -53,10 +53,17 @@ async function run(reducedMotion) {
 
   const total = Number((await page.getAttribute(".frame", "aria-label")).match(/of (\d+)/)[1]);
   const frameStats = [];
+  let sawCard = false;
   for (let i = 0; i < total; i++) {
     await page.waitForTimeout(reducedMotion ? 300 : 2200);
     const kind = await page.evaluate(() => document.querySelector(".slot .label")?.textContent.trim() ?? "?");
     await page.screenshot({ path: `${out}/${tag}-${String(i + 1).padStart(2, "0")}.png` });
+    // The summary card renders a PNG locally.
+    if (await page.$("canvas.card")) {
+      const png = await page.$eval("canvas.card", (c) => c.toDataURL("image/png").length);
+      if (png < 10000) problems.push("summary card looks empty");
+      sawCard = true;
+    }
     if (i === total - 1) break;
     // Record frame intervals across the wipe into the next slide.
     await page.evaluate(() => {
@@ -78,9 +85,7 @@ async function run(reducedMotion) {
     const slowAt = frames.flatMap((f) => ((t += f), f > 20 ? [Math.round(t)] : []));
     frameStats.push({ slide: i + 1, kind, worst: Math.max(...frames), over20: slowAt.length, slowAt });
   }
-  // The summary card renders a PNG locally.
-  const png = await page.$eval("canvas.card", (c) => c.toDataURL("image/png").length);
-  if (png < 10000) problems.push("summary card looks empty");
+  if (!sawCard) problems.push("never reached the summary card");
   await ctx.close();
   return frameStats;
 }

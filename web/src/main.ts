@@ -1,4 +1,4 @@
-import "@fontsource/anton/400.css";
+import "@fontsource-variable/bricolage-grotesque/standard.css";
 import "@fontsource/space-mono/400.css";
 import "@fontsource/space-mono/700.css";
 import "./app.css";

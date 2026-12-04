@@ -1,17 +1,72 @@
 :root {
-  --ink: #0a0a0a;
-  --paper: #f2f2f2;
-  --dim: #8a8a8a;
-  --lime: #c6ff00;
-  --orange: #ff4d00;
-  --blue: #2f5bff;
-  --pink: #ff2e88;
-  --display: "Anton", "Arial Narrow", Impact, sans-serif;
+  --ink: #121212;
+  --cream: #fff4e0;
+  --display: "Bricolage Grotesque Variable", "Arial Narrow", system-ui, sans-serif;
   --mono: "Space Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --ease-wipe: cubic-bezier(0.77, 0, 0.18, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --wipe-ms: 480ms;
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Delay before a slide's content starts moving; slides with a tease raise it. */
+  --enter: 0ms;
+  --grain: none;
   color-scheme: dark;
+}
+
+/* Duotone themes: field, text, shape pop, second pop, text on pop. See DESIGN.md. */
+.t-pink {
+  --bg: #ff4fa3;
+  --fg: var(--ink);
+  --pop: #c8ff3d;
+  --pop2: #3d2bff;
+  --on-pop: var(--ink);
+}
+.t-blue {
+  --bg: #3d2bff;
+  --fg: var(--cream);
+  --pop: #ff8a1f;
+  --pop2: #ff9fd6;
+  --on-pop: var(--ink);
+}
+.t-lime {
+  --bg: #c8ff3d;
+  --fg: var(--ink);
+  --pop: #7a2bff;
+  --pop2: #ff4fa3;
+  --on-pop: var(--cream);
+}
+.t-orange {
+  --bg: #ff7a1a;
+  --fg: var(--ink);
+  --pop: #8fd9ff;
+  --pop2: #3d2bff;
+  --on-pop: var(--ink);
+}
+.t-violet {
+  --bg: #7a2bff;
+  --fg: var(--cream);
+  --pop: #ff9fd6;
+  --pop2: #c8ff3d;
+  --on-pop: var(--ink);
+}
+.t-night {
+  --bg: var(--ink);
+  --fg: var(--cream);
+  --pop: #c8ff3d;
+  --pop2: #ff4fa3;
+  --on-pop: var(--ink);
+}
+.t-cream {
+  --bg: var(--cream);
+  --fg: var(--ink);
+  --pop: #ff3b30;
+  --pop2: #3d2bff;
+  --on-pop: var(--ink);
+}
+.t-sky {
+  --bg: #8fd9ff;
+  --fg: var(--ink);
+  --pop: #ff3b30;
+  --pop2: #ffe14d;
+  --on-pop: var(--ink);
 }
 
 *,
@@ -24,9 +79,9 @@
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
   background: var(--ink);
-  color: var(--paper);
+  color: var(--cream);
   font-family: var(--mono);
   font-size: 16px;
   line-height: 1.5;
@@ -45,8 +100,9 @@ button {
   cursor: pointer;
 }
 
+/* Focus follows the local text colour so it is visible on every field. */
 :focus-visible {
-  outline: 3px solid var(--lime);
+  outline: 3px solid var(--fg, var(--cream));
   outline-offset: 3px;
 }
 
@@ -66,45 +122,91 @@ a {
 
 .display {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
   text-transform: uppercase;
-  line-height: 0.88;
-  letter-spacing: -0.01em;
 }
 
 .label {
   font-family: var(--mono);
   font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-/* Mask reveal: a line slides up from behind its own box. */
+/* Tape: a strip behind a caption, so it reads on any field or shape. */
+.tape {
+  display: inline;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0.12em 0.45em;
+  line-height: 1.9;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.tape-pop {
+  background: var(--pop);
+  color: var(--on-pop);
+}
+
+/* Entrance helpers. Delays are relative to --enter. */
 .mask {
   display: block;
   overflow: hidden;
-  padding-bottom: 0.04em;
+  padding-bottom: 0.06em;
 }
 .mask > * {
   display: block;
-  animation: rise 700ms var(--ease-out) both;
-  animation-delay: calc(var(--wipe-ms) * 0.55 + var(--d, 0ms));
+  animation: rise 750ms var(--ease-out) both;
+  animation-delay: calc(var(--enter) + var(--d, 0ms));
 }
 .fade {
   animation: fade-up 600ms var(--ease-out) both;
-  animation-delay: calc(var(--wipe-ms) * 0.55 + var(--d, 0ms));
+  animation-delay: calc(var(--enter) + var(--d, 0ms));
+}
+.pop {
+  animation: pop-in 650ms var(--ease-pop) both;
+  animation-delay: calc(var(--enter) + var(--d, 0ms));
+}
+.from-left {
+  animation: from-left 700ms var(--ease-out) both;
+  animation-delay: calc(var(--enter) + var(--d, 0ms));
+}
+.from-right {
+  animation: from-right 700ms var(--ease-out) both;
+  animation-delay: calc(var(--enter) + var(--d, 0ms));
 }
 
 @keyframes rise {
   from {
-    transform: translateY(105%);
+    transform: translateY(110%);
   }
 }
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-8deg);
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-60%);
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(60%);
   }
 }
 @keyframes grow-y {
@@ -117,20 +219,41 @@ a {
     transform: scaleX(0);
   }
 }
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --wipe-ms: 0ms;
+    --enter: 0ms !important;
   }
   .mask > *,
   .fade,
-  .anim {
+  .pop,
+  .from-left,
+  .from-right,
+  .anim,
+  .anim * {
     animation: none !important;
   }
+}
+
+/* Slide building blocks. Sizes use the story frame (a size container). */
+.big {
+  font-size: min(calc(168cqw / var(--chars, 4)), 36cqh);
+}
+.huge-name {
+  font-size: min(calc(150cqw / var(--chars, 6)), 17cqh);
+  font-stretch: 100%;
+  overflow-wrap: anywhere;
+  line-height: 0.95;
+}
+.title {
+  font-size: min(13cqw, 8cqh);
+}
+.caption {
+  font-size: clamp(0.9rem, 4.1cqw, 1.2rem);
+  line-height: 1.4;
+  max-width: 32ch;
+}
+.content {
+  position: relative;
+  z-index: 2;
 }

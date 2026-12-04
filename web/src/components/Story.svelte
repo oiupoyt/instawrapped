@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import SlideView from "./SlideView.svelte";
-  import { stay, wipe } from "../lib/motion";
+  import { reducedMotion, stay } from "../lib/motion";
   import type { Slide } from "../lib/slides";
   import type { Wrapped } from "../lib/types";
 
@@ -9,7 +9,7 @@
     $props();
 
   let index = $state(0);
-  let dir = $state(1);
+  let origin = $state<{ x: number; y: number } | null>(null);
   let held = $state(false);
   let userPaused = $state(false);
   let modal = $state(false);
@@ -19,14 +19,16 @@
 
   let frame: HTMLDivElement;
 
-  function go(i: number) {
+  /** Moves to slide i; the burst starts at `at` (frame px) or the edge you came from. */
+  function go(i: number, at?: { x: number; y: number }) {
     if (i < 0 || i >= slides.length || i === index) return;
-    dir = i > index ? 1 : -1;
+    const r = frame.getBoundingClientRect();
+    origin = reducedMotion() ? null : (at ?? { x: i > index ? r.width : 0, y: r.height * 0.5 });
     index = i;
     modal = false;
   }
-  const next = () => go(index + 1);
-  const prev = () => go(index - 1);
+  const next = (at?: { x: number; y: number }) => go(index + 1, at);
+  const prev = (at?: { x: number; y: number }) => go(index - 1, at);
 
   // Tap left third = back, elsewhere = forward; hold = pause; horizontal swipe = navigate.
   const HOLD_MS = 200;
@@ -37,12 +39,7 @@
 
   function down(e: PointerEvent) {
     if (pointer || interactive(e.target) || e.button > 0) return;
-    pointer = {
-      id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      timer: window.setTimeout(() => (held = true), HOLD_MS),
-    };
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: window.setTimeout(() => (held = true), HOLD_MS) };
   }
 
   function up(e: PointerEvent) {
@@ -55,13 +52,14 @@
       held = false;
       return;
     }
+    const r = frame.getBoundingClientRect();
+    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
       if (dx < 0) next();
       else prev();
     } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-      const r = frame.getBoundingClientRect();
-      if (e.clientX - r.left < r.width * 0.3) prev();
-      else next();
+      if (at.x < r.width * 0.3) prev(at);
+      else next(at);
     }
   }
 
@@ -72,8 +70,8 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (modal) return;
+    // While the help sheet is open it owns the keyboard (Escape closes it there).
+    if (modal || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (interactive(e.target) && (e.key === " " || e.key === "Enter")) return;
     if (e.key === "ArrowRight") next();
     else if (e.key === "ArrowLeft") prev();
@@ -83,7 +81,23 @@
     e.preventDefault();
   }
 
+  // Film grain: one small noise tile, generated once, laid over the frame.
+  function grain(): string {
+    const c = document.createElement("canvas");
+    c.width = c.height = 140;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(140, 140);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random() * 255;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 34;
+    }
+    g.putImageData(img, 0, 0);
+    return `url(${c.toDataURL()})`;
+  }
+
   onMount(() => {
+    frame.style.setProperty("--grain", grain());
     const vis = () => (hidden = document.hidden);
     document.addEventListener("visibilitychange", vis);
     frame.focus();
@@ -108,9 +122,10 @@
     oncontextmenu={(e) => e.preventDefault()}
   >
     {#key index}
-      <div class="slot" in:wipe={{ dir }} out:stay>
+      <div class="slot" out:stay>
         <SlideView
           {slide}
+          {origin}
           {wrapped}
           {label}
           setModal={(open) => (modal = open)}
@@ -130,7 +145,7 @@
               <span
                 class="fill run"
                 style="animation-duration:{s.duration}ms; animation-play-state:{paused ? 'paused' : 'running'}"
-                onanimationend={next}
+                onanimationend={() => next()}
               ></span>
             {/if}
           </span>
@@ -153,7 +168,9 @@
           </button>
         {/if}
         <button class="icon" aria-label="Close" onclick={onexit}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.8 7.8 5 12 9.2 16.2 5 19 7.8 14.8 12l4.2 4.2-2.8 2.8-4.2-4.2L7.8 19 5 16.2 9.2 12z" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"
+            ><path d="M5 7.8 7.8 5 12 9.2 16.2 5 19 7.8 14.8 12l4.2 4.2-2.8 2.8-4.2-4.2L7.8 19 5 16.2 9.2 12z" /></svg
+          >
         </button>
       </div>
     </div>
@@ -181,21 +198,27 @@
     -webkit-tap-highlight-color: transparent;
     outline: none;
   }
+  /* The frame takes focus for the arrow keys; show that with an inset ring. */
+  .frame:focus-visible::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 3px solid var(--fg);
+    border-radius: 12px;
+    z-index: 30;
+    pointer-events: none;
+  }
+  .frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--grain);
+    z-index: 8;
+    pointer-events: none;
+  }
   .slot {
     position: absolute;
     inset: 0;
-    will-change: transform;
-  }
-  .t-black {
-    --fg: var(--paper);
-  }
-  .t-lime,
-  .t-orange,
-  .t-pink {
-    --fg: var(--ink);
-  }
-  .t-blue {
-    --fg: #fff;
   }
   .chrome {
     position: absolute;
@@ -211,8 +234,9 @@
   }
   .seg {
     flex: 1;
-    height: 4px;
-    background: color-mix(in srgb, currentColor 28%, transparent);
+    height: 5px;
+    border-radius: 99px;
+    background: color-mix(in srgb, currentColor 30%, transparent);
     overflow: hidden;
   }
   .fill {
@@ -254,6 +278,7 @@
     background: none;
     border: 0;
     color: inherit;
+    border-radius: 50%;
   }
   .icon svg {
     width: 20px;

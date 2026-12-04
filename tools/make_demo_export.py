@@ -16,8 +16,8 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
-ME = "Riya Kapoor"
-FRIENDS = ["Aarav 🌙", "Zoë Martin", "Kabir", "Meera S", "Dev Patel", "Léa", "Sam 🛹", "Ishaan"]
+ME = "katR"
+FRIENDS = [f"nikhil {i}" for i in range(1, 9)]
 GROUPS = [("college gang 🎓", FRIENDS[:5]), ("flatmates", [FRIENDS[1], FRIENDS[6]])]
 LINES = [
     "lol", "hahaha no way", "omg 😂", "wait what", "coming in 10", "did you see this", "send pics",
@@ -137,7 +137,7 @@ def main():
         {"title": "", "string_list_data": [{"href": "https://www.instagram.com/y", "value": f"fan{i}", "timestamp": ts(random_time(rng, year))}]}
         for i in range(92)]
     files["personal_information/personal_information/personal_information.json"] = {"profile_user": [
-        {"string_map_data": {"Username": {"value": "riya.k"}, "Name": {"value": ME}}}]}
+        {"string_map_data": {"Username": {"value": "katr"}, "Name": {"value": ME}}}]}
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

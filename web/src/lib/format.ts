@@ -46,6 +46,17 @@ export const monthName = (key: string): string => monthLongFmt.format(parseDate(
 const weekdays = Array.from({ length: 7 }, (_, i) => weekdayFmt.format(new Date(2024, 0, 1 + i)));
 export const weekdayNames = (): string[] => weekdays;
 
+/**
+ * Core counts emoji without U+FE0F so "❤" and "❤️" add up. Symbols like ❤ and
+ * ☀ default to plain text style, so the selector goes back on for display.
+ */
+export function emojiGlyph(e: string): string {
+  const cps = [...e];
+  const cp = cps.length === 1 ? cps[0].codePointAt(0)! : 0;
+  const textDefault = (cp >= 0x2190 && cp <= 0x2bff) || cp === 0x00a9 || cp === 0x00ae;
+  return textDefault ? `${e}\ufe0f` : e;
+}
+
 const NBSP = "\u00a0";
 
 export function minutesLabel(min: number): string {

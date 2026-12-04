@@ -39,9 +39,12 @@ async function run(reducedMotion) {
 
   await page.goto(url);
   const tag = reducedMotion ? "rm" : "m";
+  // Let entrance animations finish so the capture shows the settled layout.
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/${tag}-00-landing.png`, fullPage: true });
   await page.setInputFiles('input[type=file][accept]', zip);
   await page.waitForSelector(".play", { timeout: 30000 });
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/${tag}-00-picker.png` });
   await page.click(".play");
   await page.waitForSelector(".frame");

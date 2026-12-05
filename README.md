@@ -9,7 +9,8 @@ blocks requests to any other site.
 Page views are counted by a self-hosted [GoatCounter](https://www.goatcounter.com)
 (no cookies, no personal data). `web/public/count.js` is GoatCounter's script
 (ISC license) and posts to `/count` on the same host, so the reverse proxy must
-route `/count` to GoatCounter; without that route the count request just 404s.
+route `/count` to GoatCounter; `deploy/Caddyfile` has that route (set your
+GoatCounter's address in it). Without the route the count request just 404s.
 
 ## Run it
 
@@ -76,14 +77,18 @@ Useful commands: `systemctl status instawrapped`, `journalctl -u instawrapped`
 
 ## Music
 
-The story plays an original 33-second loop (116 BPM, D major) that is
-synthesized in the browser by `web/src/lib/synth.ts`: no audio files, no
-downloads. It renders in a worker while you pick a year (about 1 s on a laptop),
-starts on Play, ducks while a slide is held, pauses with the story, and has a
-mute button in the story controls. To listen to it outside the browser:
+The story plays an original 2-minute song (112 BPM, D major, rising to E for
+the last chorus) that is synthesized in the browser by `web/src/lib/synth.ts`:
+no audio files, no downloads. It is built from eight sections (intro, verse,
+chorus, breakdown, verse, chorus, final chorus, outro), each rendered in a
+worker a few seconds before it plays (0.3-0.7 s each on a laptop) and scheduled
+to start exactly where the previous one ends, so only a few MB are in memory.
+After the outro it starts again. It starts on Play, ducks while a slide is held,
+pauses with the story, and has a mute button in the story controls. To listen
+to the whole song outside the browser:
 
 ```sh
-cd web && node --experimental-strip-types scripts/render-music.mjs loop.wav
+cd web && node --experimental-strip-types scripts/render-music.mjs song.wav
 ```
 
 ## Link previews

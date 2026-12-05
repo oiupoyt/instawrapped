@@ -1,4 +1,5 @@
-# Caddy gets the HTTPS certificate automatically. Replace the domain, then:
+# Caddy gets the HTTPS certificate automatically. Replace the two example
+# addresses below, then:
 #   sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 #
 # No `encode`: the app already sends brotli/gzip copies built ahead of time.
@@ -6,5 +7,16 @@
 
 wrapped.example.com {
 	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy 127.0.0.1:8080
+
+	# Page views go to your self-hosted GoatCounter through this same origin,
+	# so the browser never contacts another site. Put your GoatCounter's
+	# address here, or delete this block to turn counting off (the request
+	# then just 404s).
+	handle /count {
+		reverse_proxy https://stats.example.com
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
 }

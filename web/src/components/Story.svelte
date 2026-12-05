@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import SlideView from "./SlideView.svelte";
+  import { canFullscreen, enterFullscreen, exitFullscreen } from "../lib/fullscreen";
   import { reducedMotion, stay } from "../lib/motion";
   import type { Slide } from "../lib/slides";
   import type { Wrapped } from "../lib/types";
@@ -21,6 +22,16 @@
   let hidden = $state(false);
   const paused = $derived(held || userPaused || modal || hidden);
   const slide = $derived(slides[index]);
+
+  // Play already asked for fullscreen on phones; this button is for getting
+  // back in after the back gesture left it, or opting in on a computer.
+  const fullscreenable = canFullscreen();
+  let isFull = $state(typeof document !== "undefined" && document.fullscreenElement !== null);
+  $effect(() => {
+    const sync = () => (isFull = document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  });
 
   let frame: HTMLDivElement;
 
@@ -170,6 +181,24 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>
             {:else}
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+            {/if}
+          </button>
+        {/if}
+        {#if fullscreenable}
+          <button
+            class="icon"
+            aria-label={isFull ? "Exit full screen" : "Full screen"}
+            aria-pressed={isFull}
+            onclick={() => (isFull ? exitFullscreen() : enterFullscreen(true))}
+          >
+            {#if isFull}
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><path d="M8 3h2v7H3V8h5zm6 0h2v5h5v2h-7zM3 14h7v7H8v-5H3zm11 0h7v2h-5v5h-2z" /></svg
+              >
+            {:else}
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zM3 14h2v5h5v2H3zm16 0h2v7h-7v-2h5z" /></svg
+              >
             {/if}
           </button>
         {/if}

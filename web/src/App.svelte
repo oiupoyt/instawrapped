@@ -3,6 +3,7 @@
   import RangePicker from "./components/RangePicker.svelte";
   import Story from "./components/Story.svelte";
   import { Engine } from "./lib/engine";
+  import { enterFullscreen, exitFullscreen } from "./lib/fullscreen";
   import { buildSlides, hasStory, toSlides, type Slide } from "./lib/slides";
   import type { Summary, Wrapped } from "./lib/types";
   import type { Item } from "./lib/worker";
@@ -51,6 +52,9 @@
   }
 
   async function play(opts: { start: string; end: string; tz: string }, label: string) {
+    // First, while still inside the tap that pressed Play: browsers refuse
+    // fullscreen once the code has awaited anything.
+    enterFullscreen();
     if (stage.name !== "picker" || !engine) return;
     const summary = stage.summary;
     stage.busy = true;
@@ -59,16 +63,19 @@
       const wrapped = await engine.compute(opts);
       const data = buildSlides(wrapped, label);
       if (!hasStory(data)) {
+        exitFullscreen();
         stage = { name: "picker", summary, busy: false, error: "Your export has nothing in that range. Try another." };
         return;
       }
       stage = { name: "story", summary, slides: toSlides(data), wrapped, label };
     } catch (e) {
+      exitFullscreen();
       stage = { name: "picker", summary, busy: false, error: (e as Error).message };
     }
   }
 
   function forget() {
+    exitFullscreen();
     engine?.dispose();
     engine = null;
     if (ownerPhoto) URL.revokeObjectURL(ownerPhoto);
@@ -88,6 +95,9 @@
     wrapped={stage.wrapped}
     label={stage.label}
     {ownerPhoto}
-    onexit={() => (stage = { name: "picker", summary, busy: false, error: "" })}
+    onexit={() => {
+      exitFullscreen();
+      stage = { name: "picker", summary, busy: false, error: "" };
+    }}
   />
 {/if}

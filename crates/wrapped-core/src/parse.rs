@@ -229,14 +229,14 @@ impl ExportBuilder {
         let zone = utc_label(offset);
         notes.push(if measured {
             format!(
-                "This is an HTML export: its times are to the minute and were written in {zone}. \
-                 The offset was measured from your login records, which also carry exact times."
+                "Instagram wrote the times in this export to the minute, in {zone}. They were \
+                 converted to your time zone using your login records, which also carry exact times."
             )
         } else {
             format!(
-                "This is an HTML export: its times are to the minute and carry no time zone. \
-                 We assumed {zone}, which Meta used in the HTML export we checked; hours may be \
-                 off if yours differs. A JSON export avoids this."
+                "Instagram wrote the times in this export to the minute, with no time zone, and \
+                 there were no login records to measure it from. We assumed {zone}, which Meta \
+                 used in the export we checked; hours may be off if yours differs."
             )
         });
         notes.push("Reply speed is skipped because it needs times to the second.".into());

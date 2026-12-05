@@ -2,7 +2,9 @@
   import Shape from "./Shape.svelte";
   import Marquee from "./Marquee.svelte";
   import Sticker from "./Sticker.svelte";
+  import Guide from "./Guide.svelte";
   import { fromDrop, fromFileList } from "../lib/intake";
+  import { reducedMotion } from "../lib/motion";
   import type { Item } from "../lib/worker";
 
   let {
@@ -21,10 +23,17 @@
   function take(items: Item[]) {
     local = "";
     if (items.length === 0) {
-      local = "That didn't contain a .zip or any .json files. Pick the zip Instagram sent you, or the unzipped folder.";
+      local = "That didn't contain an Instagram export. Pick the zip Instagram sent you, or the unzipped folder.";
       return;
     }
     onfiles(items);
+  }
+
+  /** Scrolls to a section and moves focus there, so keyboard and screen reader users land in the same place. */
+  function jump(id: string) {
+    const el = document.getElementById(id === "how" ? "how" : "load-title");
+    el?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    (id === "load" ? document.querySelector<HTMLElement>(".drop input[type=file]") : el)?.focus({ preventScroll: true });
   }
 
   function drop(e: DragEvent) {
@@ -87,7 +96,10 @@
         <span class="tape">Load your Instagram data export and get a story about your year: who you talked to, when you were on, what you liked.</span>
       </p>
       <div class="cta-row">
-        <a class="cta label pop" style="--d:560ms" href="#load">Make my wrapped</a>
+        <div class="ctas pop" style="--d:560ms">
+          <button class="cta label" onclick={() => jump("how")}>Show me how</button>
+          <button class="cta ghost label" onclick={() => jump("load")}>I have my zip</button>
+        </div>
         <Sticker text="nothing gets uploaded" size={26} rotate={12} delay={700} inline />
       </div>
     </div>
@@ -113,29 +125,9 @@
     <Shape kind="half" x={8} y={4} size={30} rotate={180} />
     <Shape kind="squiggle" x={90} y={96} size={30} color="var(--pop2)" />
     <div class="inner">
-      <h2 id="how" class="display section-title">Get your export</h2>
-      <ol class="steps">
-        <li>
-          In the Instagram app, open your profile, tap the menu <span aria-hidden="true">(☰)</span>, then
-          <strong>Accounts Centre</strong> (newer versions call it <strong>Meta Account</strong>).
-        </li>
-        <li>Tap <strong>Your information and permissions</strong>, then <strong>Export your information</strong>, then <strong>Create export</strong>.</li>
-        <li>Choose your Instagram profile, then <strong>Export to device</strong>.</li>
-        <li>
-          Under <strong>Customise information</strong>, keep Messages, Likes, Comments, Saved, Followers and following,
-          Content, Story interactions and Personal information. You can untick the rest.
-        </li>
-        <li>
-          Set <strong>Date range</strong> to cover the year you want (or All time). Set <strong>Format</strong> to
-          <strong class="hl">HTML</strong>. Instagram often switches it to HTML even if you pick JSON, so instawrapped is
-          built around HTML. Set <strong>Media quality</strong> to <strong>Low</strong>: photos and videos aren't used,
-          and it keeps the download small.
-        </li>
-        <li>
-          Tap <strong>Start export</strong>. Meta emails you when it's ready, which can take from minutes to a few days.
-          Download the zip. Big accounts get several zips; load them all at once.
-        </li>
-      </ol>
+      <h2 id="how" class="display section-title" tabindex="-1">Get your export</h2>
+      <p class="intro-line">Six steps in the Instagram app. It takes about two minutes, then Meta emails you the zip.</p>
+      <Guide onready={() => jump("load")} />
       <p class="note">On a computer, the same settings are at accountscenter.instagram.com.</p>
     </div>
   </section>
@@ -231,17 +223,28 @@
   .cta-row :global(.sticker) {
     max-width: 150px;
   }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
   .cta {
-    justify-self: start;
     display: inline-grid;
     place-items: center;
     min-height: 56px;
-    padding: 0 28px;
+    padding: 0 26px;
     border-radius: 999px;
+    border: 3px solid var(--fg);
     background: var(--fg);
     color: var(--bg);
-    text-decoration: none;
     font-size: 0.9rem;
+  }
+  .cta.ghost {
+    background: transparent;
+    color: var(--fg);
+  }
+  .intro-line {
+    max-width: 44ch;
   }
   .section-title {
     font-size: min(16cqw, 5.5rem);
@@ -269,37 +272,6 @@
     font-size: 2rem;
     font-stretch: 100%;
     line-height: 0.95;
-  }
-  .steps {
-    list-style: none;
-    counter-reset: step;
-    display: grid;
-    gap: 22px;
-  }
-  .steps li {
-    counter-increment: step;
-    position: relative;
-    padding-left: 4.4rem;
-    min-height: 3.6rem;
-  }
-  .steps li::before {
-    content: counter(step);
-    position: absolute;
-    left: 0;
-    top: -0.1em;
-    font-family: var(--display);
-    font-weight: 800;
-    font-stretch: 75%;
-    font-size: 3.6rem;
-    line-height: 1;
-    color: transparent;
-    -webkit-text-stroke: 2px var(--fg);
-  }
-  .steps .hl {
-    background: var(--pop);
-    color: var(--on-pop);
-    padding: 0 6px;
-    border-radius: 6px;
   }
   .note,
   .small {

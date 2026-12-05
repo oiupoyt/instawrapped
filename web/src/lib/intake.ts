@@ -1,10 +1,10 @@
 // Collects export files from a drop or a file input. Folders are walked
-// recursively; only .zip and .json files are kept, so photos and videos are
-// never touched.
+// recursively; only .zip, .html and .json files are kept, so photos and
+// videos are never touched.
 
 import type { Item } from "./worker";
 
-const keep = (path: string) => /\.(zip|json)$/i.test(path);
+const keep = (path: string) => /\.(zip|html|json)$/i.test(path);
 
 export function fromFileList(files: FileList | File[]): Item[] {
   return [...files]

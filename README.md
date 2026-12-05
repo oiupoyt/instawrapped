@@ -6,6 +6,11 @@ read in your browser by WebAssembly. Nothing is uploaded: the server only
 serves static files, has no upload route, and its Content Security Policy
 blocks requests to any other site.
 
+Page views are counted by a self-hosted [GoatCounter](https://www.goatcounter.com)
+(no cookies, no personal data). `web/public/count.js` is GoatCounter's script
+(ISC license) and posts to `/count` on the same host, so the reverse proxy must
+route `/count` to GoatCounter; without that route the count request just 404s.
+
 ## Run it
 
 ```sh

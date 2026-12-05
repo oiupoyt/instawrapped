@@ -53,7 +53,7 @@
     {
       theme: "t-lime",
       head: "It stays on your phone",
-      body: "Your export includes private messages. It's opened in this tab and kept in memory only. This site has no upload endpoint and talks to no other sites. Close the tab and it's gone.",
+      body: "Your export includes private messages. It's opened in this tab and kept in memory only. This site has no upload endpoint and talks to no other sites. The only thing it records is an anonymous page view, with no cookies. Close the tab and it's gone.",
     },
     {
       theme: "t-orange",
@@ -166,7 +166,7 @@
   </section>
 
   <footer class="band t-night foot">
-    <Marquee text="open source ✶ MIT ✶ self-hosted ✶ no analytics ✶ no trackers" y={50} tilt={0} speed={22} inverse />
+    <Marquee text="open source ✶ MIT ✶ self-hosted ✶ no cookies ✶ no trackers" y={50} tilt={0} speed={22} inverse />
   </footer>
 </main>
 

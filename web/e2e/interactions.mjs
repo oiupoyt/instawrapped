@@ -20,6 +20,19 @@ const ctx = await browser.newContext({
   acceptDownloads: true,
   permissions: ["clipboard-read", "clipboard-write"],
 });
+// Records the music loop the page starts, to check it without hearing it.
+await ctx.addInitScript(() => {
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    if (this.buffer && this.buffer.duration > 5) {
+      const d = this.buffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 64) sum += d[i] * d[i];
+      window.__music = { seconds: this.buffer.duration, channels: this.buffer.numberOfChannels, loop: this.loop, rms: Math.sqrt(sum / (d.length / 64)) };
+    }
+    return start.apply(this, args);
+  };
+});
 const page = await ctx.newPage();
 const cdp = await ctx.newCDPSession(page);
 const results = [];
@@ -103,15 +116,41 @@ check("fullscreen toggle leaves and re-enters", leftFull && (await isFull()));
 await page.waitForTimeout(7200);
 check("auto-advance after 6.5 s", (await slideNo()) === 2, `on slide ${await slideNo()}`);
 
+// Music: rendered while the year was picked, playing by now, a stereo loop that is not silent.
+const musicState = () => page.$eval('button[aria-label="Music"]', (b) => b.dataset.music);
+const loop = await page.evaluate(() => window.__music ?? null);
+check(
+  "music plays a looping stereo track",
+  (await musicState()) === "playing" && loop?.loop && loop.channels === 2 && loop.seconds > 30 && loop.rms > 0.05,
+  JSON.stringify(loop),
+);
+
 // Hold: press and keep the finger down past a full slide duration.
 await touch("touchStart", 200, 500);
 await page.waitForTimeout(400);
 const pausedText = await page.textContent(".status");
+const heldMusic = await musicState();
 await page.waitForTimeout(7000);
 const heldOn = await slideNo();
 await touch("touchEnd");
 check("hold pauses", pausedText === "Paused" && heldOn === 2, `status "${pausedText}", slide ${heldOn}`);
 check("release does not navigate", (await slideNo()) === 2);
+check("music ducks while held", heldMusic === "ducked", heldMusic);
+
+// Pause silences the music; mute lasts for this tab only.
+await page.click('button[aria-label="Pause"]');
+await page.waitForTimeout(400);
+const pausedMusic = await musicState();
+await page.click('button[aria-label="Play"]');
+await page.waitForTimeout(300);
+const resumedMusic = await musicState();
+check("music pauses and resumes with the story", pausedMusic === "paused" && resumedMusic === "playing", `${pausedMusic} -> ${resumedMusic}`);
+await page.click('button[aria-label="Music"]');
+const muted = await musicState();
+const stored = await page.evaluate(() => localStorage.length + sessionStorage.length);
+await page.click('button[aria-label="Music"]');
+await page.waitForTimeout(300);
+check("music mutes and unmutes, storing nothing", muted === "off" && stored === 0 && (await musicState()) === "playing", `${muted}, ${stored} stored items`);
 
 // Swipe left = next, swipe right = previous.
 for (const [from, to, want] of [

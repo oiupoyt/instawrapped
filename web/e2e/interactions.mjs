@@ -89,6 +89,16 @@ const photo = await page
   .then((el) => el.evaluate((i) => ({ src: i.src, w: i.naturalWidth })), () => null);
 check("profile photo from the export", photo !== null && photo.src.startsWith("blob:") && photo.w > 0, JSON.stringify(photo));
 
+// Fullscreen: Play enters it on a touch device; the toggle leaves and re-enters.
+const isFull = () => page.evaluate(() => document.fullscreenElement !== null);
+check("Play goes fullscreen on a phone", await isFull());
+await page.click('button[aria-label="Exit full screen"]');
+await page.waitForTimeout(300);
+const leftFull = !(await isFull());
+await page.click('button[aria-label="Full screen"]');
+await page.waitForTimeout(300);
+check("fullscreen toggle leaves and re-enters", leftFull && (await isFull()));
+
 // Slide 1 runs 6.5 s, then advances on its own.
 await page.waitForTimeout(7200);
 check("auto-advance after 6.5 s", (await slideNo()) === 2, `on slide ${await slideNo()}`);
@@ -218,7 +228,18 @@ check(
   hrefs.map(([n]) => n).join(", "),
 );
 
-// Escape leaves the story.
+// Close leaves the story and fullscreen.
+await page.click('button[aria-label="Close"]');
+await page.waitForTimeout(300);
+check("Close exits the story and fullscreen", (await page.isVisible(".play")) && !(await isFull()));
+
+// Escape leaves the story too (keyboard users are not in fullscreen unless they ask).
+await page.click(".play");
+await page.waitForSelector(".frame");
+if (await isFull()) {
+  await page.click('button[aria-label="Exit full screen"]');
+  await page.waitForTimeout(300);
+}
 await page.keyboard.press("Escape");
 check("Escape exits", await page.isVisible(".play"));
 

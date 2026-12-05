@@ -5,17 +5,21 @@
 //! Policy stops the page from contacting any other origin. The export is
 //! parsed by WASM in the user's browser and never reaches this process.
 
+use std::borrow::Cow;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 
+mod encoding;
 mod preview;
+
+use encoding::Encoding;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist"]
@@ -83,10 +87,12 @@ async fn serve(
         r.headers_mut()
             .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
         r
+    } else if path == "healthz" {
+        ([(header::CACHE_CONTROL, "no-store")], "ok").into_response()
     } else if path == "index.html" {
         index(&cfg, &headers)
     } else {
-        file(path)
+        file(path, &headers)
     };
     security_headers(res.headers_mut(), preview::is_shareable(path));
     res
@@ -114,36 +120,121 @@ fn index(cfg: &Config, headers: &HeaderMap) -> Response {
     res
 }
 
-fn file(path: &str) -> Response {
-    let Some(asset) = Assets::get(path) else {
+/// A built file, as its precompressed `.br`/`.gz` copy when the client
+/// accepts one. Release builds embed the files in the binary, so the body
+/// borrows them directly instead of copying per request.
+fn file(path: &str, headers: &HeaderMap) -> Response {
+    // The compressed copies are only reachable through content negotiation.
+    if path.ends_with(".br") || path.ends_with(".gz") {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
+    }
+    let Some(original) = Assets::get(path) else {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     };
-    let mime = asset.metadata.mimetype();
+    let accept = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok());
+    let has = |e: Encoding| Assets::get(&format!("{path}{}", e.suffix())).is_some();
+    let enc = encoding::choose(accept, has(Encoding::Brotli), has(Encoding::Gzip));
+    let asset = match enc {
+        Encoding::Identity => original.clone(),
+        e => Assets::get(&format!("{path}{}", e.suffix())).unwrap_or_else(|| original.clone()),
+    };
+    // The hash covers this representation's bytes, so each encoding gets its own tag.
+    let etag = format!("\"{}\"", hex(&asset.metadata.sha256_hash()[..12]));
     // Vite puts content-hashed files under assets/; everything else may change.
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime)
+    let mut res = Response::builder()
+        .header(header::CONTENT_TYPE, original.metadata.mimetype())
         .header(header::CACHE_CONTROL, cache)
-        .body(Body::from(asset.data.into_owned()))
+        .header(header::ETAG, &etag)
+        .header(header::VARY, "accept-encoding");
+    if let Some(e) = enc.header() {
+        res = res.header(header::CONTENT_ENCODING, e);
+    }
+    let not_modified = encoding::etag_matches(
+        headers
+            .get(header::IF_NONE_MATCH)
+            .and_then(|v| v.to_str().ok()),
+        &etag,
+    );
+    if not_modified {
+        return res
+            .status(StatusCode::NOT_MODIFIED)
+            .body(Body::empty())
+            .expect("static headers are valid");
+    }
+    let body = match asset.data {
+        Cow::Borrowed(b) => Bytes::from_static(b),
+        Cow::Owned(v) => Bytes::from(v),
+    };
+    res.body(Body::from(body))
         .expect("static headers are valid")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn app(cfg: Config) -> Router {
     Router::new().fallback(serve).with_state(Arc::new(cfg))
 }
 
-#[tokio::main]
+/// Resolves on Ctrl+C or SIGTERM (what systemd sends on stop/restart).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = term => {},
+    }
+}
+
+// One thread: serving embedded files is cheap, and on a fraction of a CPU
+// extra worker threads only cost memory and context switches.
+#[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let addr: SocketAddr = std::env::args()
+    match std::env::args().nth(1).as_deref() {
+        Some("--version" | "-V") => {
+            println!("instawrapped {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("--help" | "-h") => {
+            println!(
+                "instawrapped {}\n\nUsage: instawrapped [ADDR]\n\n\
+                 ADDR defaults to $INSTAWRAPPED_ADDR, then 127.0.0.1:8080.\n\
+                 Set INSTAWRAPPED_PUBLIC_URL (e.g. https://wrapped.example.com) for link previews.\n\
+                 GET /healthz answers \"ok\" for health checks.",
+                env!("CARGO_PKG_VERSION")
+            );
+            return;
+        }
+        _ => {}
+    }
+    let raw_addr = std::env::args()
         .nth(1)
         .or_else(|| std::env::var("INSTAWRAPPED_ADDR").ok())
-        .unwrap_or_else(|| "127.0.0.1:8080".into())
-        .parse()
-        .expect("address like 127.0.0.1:8080");
+        .unwrap_or_else(|| "127.0.0.1:8080".into());
+    let Ok(addr) = raw_addr.parse::<SocketAddr>() else {
+        eprintln!("error: {raw_addr:?} is not an address like 127.0.0.1:8080 (try --help)");
+        std::process::exit(2);
+    };
     if Assets::get("index.html").is_none() {
         eprintln!("warning: web/dist was empty at build time; run `make web` and rebuild");
     }
@@ -160,14 +251,16 @@ async fn main() {
         ),
         _ => {}
     }
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .unwrap_or_else(|e| panic!("cannot bind {addr}: {e}"));
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: cannot listen on {addr}: {e}");
+            std::process::exit(1);
+        }
+    };
     println!("instawrapped on http://{addr}");
     axum::serve(listener, app(Config { public_url }))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(shutdown_signal())
         .await
         .expect("server error");
 }
@@ -211,6 +304,82 @@ mod tests {
             assert!(!csp.contains("http"), "no external origins: {csp}");
             assert_eq!(res.headers()[header::REFERRER_POLICY], "no-referrer");
         }
+    }
+
+    async fn get(path: &str, headers: &[(&str, &str)]) -> Response {
+        let mut req = Request::builder().method("GET").uri(path);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        app(Config::default())
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn body_len(res: Response) -> usize {
+        use http_body_util::BodyExt;
+        res.into_body().collect().await.unwrap().to_bytes().len()
+    }
+
+    /// An embedded asset that has precompressed copies (needs a built web/dist).
+    fn compressed_asset() -> Option<String> {
+        Assets::iter()
+            .find(|p| p.ends_with(".wasm") && Assets::get(&format!("{p}.br")).is_some())
+            .map(|p| format!("/{p}"))
+    }
+
+    #[tokio::test]
+    async fn precompressed_variants_are_served() {
+        let Some(path) = compressed_asset() else {
+            eprintln!("skipped: web/dist not built");
+            return;
+        };
+        let plain = get(&path, &[]).await;
+        assert_eq!(plain.headers().get(header::CONTENT_ENCODING), None);
+        assert_eq!(plain.headers()[header::VARY], "accept-encoding");
+        assert_eq!(plain.headers()[header::CONTENT_TYPE], "application/wasm");
+        let plain_len = body_len(plain).await;
+
+        let br = get(&path, &[("accept-encoding", "gzip, deflate, br")]).await;
+        assert_eq!(br.headers()[header::CONTENT_ENCODING], "br");
+        assert_eq!(
+            br.headers()[header::CONTENT_TYPE],
+            "application/wasm",
+            "type of the original, not .br"
+        );
+        let br_len = body_len(br).await;
+        assert!(br_len * 2 < plain_len, "br {br_len} vs {plain_len}");
+
+        let gz = get(&path, &[("accept-encoding", "gzip")]).await;
+        assert_eq!(gz.headers()[header::CONTENT_ENCODING], "gzip");
+    }
+
+    #[tokio::test]
+    async fn etag_gives_304() {
+        let Some(path) = compressed_asset() else {
+            eprintln!("skipped: web/dist not built");
+            return;
+        };
+        let first = get(&path, &[("accept-encoding", "br")]).await;
+        let etag = first.headers()[header::ETAG].to_str().unwrap().to_string();
+        let again = get(
+            &path,
+            &[("accept-encoding", "br"), ("if-none-match", &etag)],
+        )
+        .await;
+        assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(body_len(again).await, 0);
+        // Each encoding is a different representation, so tags differ.
+        let plain = get(&path, &[]).await;
+        assert_ne!(plain.headers()[header::ETAG].to_str().unwrap(), etag);
+    }
+
+    #[tokio::test]
+    async fn health_check() {
+        let res = get("/healthz", &[]).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
     }
 
     #[tokio::test]

@@ -11,3 +11,9 @@ publish = false
 lto = true
 codegen-units = 1
 opt-level = "s"
+
+# Deployable server binary: release settings with symbols stripped.
+# Only `make dist` uses it; the WASM build keeps the release profile.
+[profile.dist]
+inherits = "release"
+strip = true

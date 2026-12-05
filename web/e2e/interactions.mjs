@@ -20,15 +20,16 @@ const ctx = await browser.newContext({
   acceptDownloads: true,
   permissions: ["clipboard-read", "clipboard-write"],
 });
-// Records the music loop the page starts, to check it without hearing it.
+// Records the music sections the page schedules, to check them without hearing them.
 await ctx.addInitScript(() => {
+  window.__music = [];
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
     if (this.buffer && this.buffer.duration > 5) {
       const d = this.buffer.getChannelData(0);
       let sum = 0;
       for (let i = 0; i < d.length; i += 64) sum += d[i] * d[i];
-      window.__music = { seconds: this.buffer.duration, channels: this.buffer.numberOfChannels, loop: this.loop, rms: Math.sqrt(sum / (d.length / 64)) };
+      window.__music.push({ when: args[0] ?? 0, seconds: this.buffer.duration, channels: this.buffer.numberOfChannels, rms: Math.sqrt(sum / (d.length / 64)) });
     }
     return start.apply(this, args);
   };
@@ -116,13 +117,19 @@ check("fullscreen toggle leaves and re-enters", leftFull && (await isFull()));
 await page.waitForTimeout(7200);
 check("auto-advance after 6.5 s", (await slideNo()) === 2, `on slide ${await slideNo()}`);
 
-// Music: rendered while the year was picked, playing by now, a stereo loop that is not silent.
+// Music: the intro was rendered while the year was picked and is playing by
+// now; the next section is already scheduled to start exactly 4 bars later.
 const musicState = () => page.$eval('button[aria-label="Music"]', (b) => b.dataset.music);
-const loop = await page.evaluate(() => window.__music ?? null);
+const sections = await page.evaluate(() => window.__music);
+const gap = sections.length >= 2 ? sections[1].when - sections[0].when : null;
 check(
-  "music plays a looping stereo track",
-  (await musicState()) === "playing" && loop?.loop && loop.channels === 2 && loop.seconds > 30 && loop.rms > 0.05,
-  JSON.stringify(loop),
+  "music plays its sections back to back",
+  (await musicState()) === "playing" &&
+    sections[0]?.channels === 2 &&
+    sections.every((x) => x.rms > 0.02) &&
+    gap !== null &&
+    Math.abs(gap - (4 * 4 * 60) / 112) < 0.001,
+  `${sections.length} scheduled, intro->verse ${gap?.toFixed(4)} s, rms ${sections.map((x) => x.rms.toFixed(3)).join("/")}`,
 );
 
 // Hold: press and keep the finger down past a full slide duration.

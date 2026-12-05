@@ -74,6 +74,18 @@ log by default, so visitor IPs are not stored.
 Useful commands: `systemctl status instawrapped`, `journalctl -u instawrapped`
 (it logs only startup lines, never requests), `curl localhost:8080/healthz`.
 
+## Music
+
+The story plays an original 33-second loop (116 BPM, D major) that is
+synthesized in the browser by `web/src/lib/synth.ts`: no audio files, no
+downloads. It renders in a worker while you pick a year (about 1 s on a laptop),
+starts on Play, ducks while a slide is held, pauses with the story, and has a
+mute button in the story controls. To listen to it outside the browser:
+
+```sh
+cd web && node --experimental-strip-types scripts/render-music.mjs loop.wav
+```
+
 ## Link previews
 
 Chat apps only show the preview image when its URL is absolute. Set the

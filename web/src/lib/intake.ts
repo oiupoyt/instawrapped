@@ -1,10 +1,12 @@
 // Collects export files from a drop or a file input. Folders are walked
-// recursively; only .zip, .html and .json files are kept, so photos and
-// videos are never touched.
+// recursively. Kept: .zip, .html and .json, plus handles to the images in
+// media/other/ where the owner's profile photo lives (only that one is ever
+// read). Chat photos and videos are not kept.
 
 import type { Item } from "./worker";
 
-const keep = (path: string) => /\.(zip|html|json)$/i.test(path);
+const keep = (path: string) =>
+  /\.(zip|html|json)$/i.test(path) || /(^|\/)media\/other\/[^/]+\.(jpe?g|png|webp|heic)$/i.test(path);
 
 export function fromFileList(files: FileList | File[]): Item[] {
   return [...files]

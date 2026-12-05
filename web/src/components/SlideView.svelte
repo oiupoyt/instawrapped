@@ -28,6 +28,7 @@
     origin,
     wrapped,
     label,
+    ownerPhoto,
     setModal,
     onreplay,
     onexit,
@@ -37,6 +38,8 @@
     origin: { x: number; y: number } | null;
     wrapped: Wrapped;
     label: string;
+    /** Object URL of your profile photo, when the export has one. */
+    ownerPhoto: string | null;
     setModal: (open: boolean) => void;
     onreplay: () => void;
     onexit: () => void;
@@ -60,7 +63,7 @@
   {#if slide.tease && !still}
     <p class="tease" aria-hidden="true"><span class="display">{slide.tease}</span></p>
   {/if}
-  {#if d.kind === "open"}<Open owner={d.owner} label={d.label} days={d.days} />
+  {#if d.kind === "open"}<Open owner={d.owner} label={d.label} days={d.days} photo={ownerPhoto} />
   {:else if d.kind === "messages"}<Messages sent={d.sent} received={d.received} chats={d.chats} {enter} />
   {:else if d.kind === "top-chat"}<TopChat top={d.top} {enter} />
   {:else if d.kind === "top-five"}<TopFive list={d.list} />
@@ -78,7 +81,7 @@
   {:else if d.kind === "liked"}<Liked list={d.list} />
   {:else if d.kind === "follows"}<Follows follows={d.follows} {enter} />
   {:else if d.kind === "time"}<Time time={d.time} {enter} {setModal} />
-  {:else if d.kind === "summary"}<SummaryCard {wrapped} {label} {onreplay} {onexit} {setModal} />
+  {:else if d.kind === "summary"}<SummaryCard {wrapped} {label} {ownerPhoto} {onreplay} {onexit} {setModal} />
   {:else if d.kind === "invite"}<Invite {onreplay} />
   {/if}
   </div>

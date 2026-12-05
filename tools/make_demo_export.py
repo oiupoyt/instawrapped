@@ -14,8 +14,10 @@ in IST.
 import html
 import io
 import random
+import struct
 import sys
 import zipfile
+import zlib
 from datetime import datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -38,6 +40,22 @@ H2 = "_3-95 _2pim _a6-h _a6-i"
 
 def esc(s):
     return html.escape(s, quote=True)
+
+
+def avatar_png(size=240):
+    """An abstract stand-in profile photo (lime and violet rings), built with the standard library."""
+    rows = []
+    c = (size - 1) / 2
+    for y in range(size):
+        row = bytearray(b"\x00")  # PNG filter byte
+        for x in range(size):
+            ring = int(((x - c) ** 2 + (y - c) ** 2) ** 0.5 // 24) % 2
+            row += bytes((200, 255, 61) if ring else (122, 43, 255))
+        rows.append(bytes(row))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
 def written(t):
@@ -196,6 +214,10 @@ def main():
         logins.append(f'<div class="{BOX}"><h2 class="{H2}">{t.isoformat()}</h2><div class="_a6-p">'
                       f'<table><tr><td class="_2pin _a6_q">Time<div><div>{written(t)}</div></div></td></tr></table></div></div>')
     files["security_and_login_information/login_and_profile_creation/login_activity.html"] = page("Login activity", "".join(logins))
+    photo = "media/other/1_katr.png"
+    files[f"{act}/media/profile_photos.html"] = page("Profile photos",
+        f'<div class="{BOX}"><div><a href="{photo}"><img src="{photo}" class="_a6_o _3-96" /></a></div>'
+        f'<div class="_3-94 _a6-o">{written(datetime(year, 2, 1, 12, tzinfo=IST))}</div></div>')
     files["start_here.html"] = page("Your information", "<div>index</div>")
 
     buf = io.BytesIO()
@@ -203,6 +225,7 @@ def main():
         for name, data in sorted(files.items()):
             z.writestr(name, data)
         z.writestr("media/posts/202501/p.jpg", b"\xff\xd8 not a real jpeg" * 1000)
+        z.writestr(photo, avatar_png())
     with open(path, "wb") as f:
         f.write(buf.getvalue())
     print(f"wrote {path} ({len(buf.getvalue()) // 1024} KB, {len(files)} html files)")

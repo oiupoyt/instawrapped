@@ -5,7 +5,7 @@ import type { RangeOptions, Summary, Wrapped } from "./types";
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 
 type Pending = {
-  resolve: (json: string) => void;
+  resolve: (value: string | Blob | null) => void;
   reject: (e: Error) => void;
   onProgress?: (done: number, total: number) => void;
 };
@@ -26,8 +26,8 @@ export class Engine {
         return;
       }
       this.pending.delete(msg.id);
-      if (msg.ok) p.resolve(msg.result);
-      else p.reject(new Error(msg.error));
+      if (!msg.ok) p.reject(new Error(msg.error));
+      else p.resolve("image" in msg ? msg.image : msg.result);
     };
     this.worker.onerror = (e) => {
       const err = new Error(e.message || "The parser stopped unexpectedly");
@@ -36,7 +36,7 @@ export class Engine {
     };
   }
 
-  private call(req: WithoutId<Request>, onProgress?: Pending["onProgress"]): Promise<string> {
+  private call(req: WithoutId<Request>, onProgress?: Pending["onProgress"]): Promise<string | Blob | null> {
     const id = this.next++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, onProgress });
@@ -45,11 +45,16 @@ export class Engine {
   }
 
   async load(items: Item[], tz: string, onProgress?: Pending["onProgress"]): Promise<Summary> {
-    return JSON.parse(await this.call({ type: "load", items, tz }, onProgress));
+    return JSON.parse((await this.call({ type: "load", items, tz }, onProgress)) as string);
   }
 
   async compute(options: RangeOptions): Promise<Wrapped> {
-    return JSON.parse(await this.call({ type: "compute", options }));
+    return JSON.parse((await this.call({ type: "compute", options })) as string);
+  }
+
+  /** An image from inside the export (the owner's profile photo), or null. */
+  async image(path: string): Promise<Blob | null> {
+    return (await this.call({ type: "image", path })) as Blob | null;
   }
 
   dispose() {

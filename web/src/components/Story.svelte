@@ -5,8 +5,13 @@
   import type { Slide } from "../lib/slides";
   import type { Wrapped } from "../lib/types";
 
-  let { slides, wrapped, label, onexit }: { slides: Slide[]; wrapped: Wrapped; label: string; onexit: () => void } =
-    $props();
+  let {
+    slides,
+    wrapped,
+    label,
+    ownerPhoto = null,
+    onexit,
+  }: { slides: Slide[]; wrapped: Wrapped; label: string; ownerPhoto?: string | null; onexit: () => void } = $props();
 
   let index = $state(0);
   let origin = $state<{ x: number; y: number } | null>(null);
@@ -128,6 +133,7 @@
           {origin}
           {wrapped}
           {label}
+          {ownerPhoto}
           setModal={(open) => (modal = open)}
           onreplay={() => go(0)}
           {onexit}

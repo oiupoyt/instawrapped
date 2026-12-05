@@ -8,12 +8,14 @@
   let {
     wrapped,
     label,
+    ownerPhoto = null,
     onreplay,
     onexit,
     setModal,
   }: {
     wrapped: Wrapped;
     label: string;
+    ownerPhoto?: string | null;
     onreplay: () => void;
     onexit: () => void;
     setModal: (open: boolean) => void;
@@ -33,12 +35,13 @@
   let drawn = $state(false);
   $effect(() => {
     const hide = hideNames;
+    void ownerPhoto; // redraw once the photo has loaded
     const v = VARIANTS.find((x) => x.id === variant) ?? VARIANTS[0];
     const wait = firstDraw && !reducedMotion() ? 1150 : 0;
     firstDraw = false;
     const t = setTimeout(
       () =>
-        drawCard(canvas, wrapped, label, hide, v).then(
+        drawCard(canvas, wrapped, label, hide, v, ownerPhoto).then(
           () => {
             drawn = true;
             // Encode now, not on tap: PNG encoding can take seconds on a slow

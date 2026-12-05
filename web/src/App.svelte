@@ -15,6 +15,24 @@
   let stage = $state<Stage>({ name: "landing", error: "", progress: null });
   let tz = $state(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   let engine: Engine | null = null;
+  /** Object URL of your profile photo from the export, once it has decoded. */
+  let ownerPhoto = $state<string | null>(null);
+
+  /** Pulls the profile photo out of the export; keeps it only if the browser can show it. */
+  async function loadOwnerPhoto(path: string | null) {
+    if (!path || !engine) return;
+    const blob = await engine.image(path).catch(() => null);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+      ownerPhoto = url;
+    } catch {
+      URL.revokeObjectURL(url); // e.g. HEIC on a browser that can't decode it
+    }
+  }
 
   async function load(items: Item[]) {
     engine?.dispose();
@@ -25,6 +43,7 @@
         if (stage.name === "landing") stage.progress = { done, total };
       });
       stage = { name: "picker", summary, busy: false, error: "" };
+      loadOwnerPhoto(summary.ownerPhoto);
     } catch (e) {
       forget();
       stage = { name: "landing", error: (e as Error).message, progress: null };
@@ -52,6 +71,8 @@
   function forget() {
     engine?.dispose();
     engine = null;
+    if (ownerPhoto) URL.revokeObjectURL(ownerPhoto);
+    ownerPhoto = null;
     stage = { name: "landing", error: "", progress: null };
   }
 </script>
@@ -66,6 +87,7 @@
     slides={stage.slides}
     wrapped={stage.wrapped}
     label={stage.label}
+    {ownerPhoto}
     onexit={() => (stage = { name: "picker", summary, busy: false, error: "" })}
   />
 {/if}

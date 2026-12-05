@@ -123,6 +123,7 @@ export async function drawCard(
   label: string,
   hideNames: boolean,
   v: Variant = VARIANTS[0],
+  photo: string | null = null,
 ) {
   await Promise.all([
     document.fonts.load(`800 200px ${DISPLAY}`),
@@ -154,6 +155,10 @@ export async function drawCard(
     ctx.fillText(`${w.owner}'s`, pad, y);
     y += 40;
   }
+  // Your profile photo as a sticker top right, clear of the name (which is
+  // fitted to 80% width) and above the year. Hidden with names, since a face
+  // identifies you just as well.
+  if (photo && !hideNames) await avatar(ctx, photo, CARD_W - pad - 95, pad + 115, 95, v);
 
   // Year with outlined echoes stacked above it, like the slides.
   const title = label.toUpperCase();
@@ -208,6 +213,37 @@ export async function drawCard(
   const foot = CARD_H - 150;
   tape(ctx, "Made on my own device from my Instagram export.", pad, foot, 24, v.fg, v.bg);
   if (w.timeSpent) tape(ctx, "Time on app is estimated from activity timestamps.", pad, foot + 52, 24, v.fg, v.bg);
+}
+
+/** A circular photo with a ring in the variant's pop colour. */
+async function avatar(ctx: Ctx, url: string, cx: number, cy: number, r: number, v: Variant) {
+  const img = new Image();
+  img.src = url;
+  try {
+    await img.decode();
+  } catch {
+    return;
+  }
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((-6 * Math.PI) / 180);
+  ctx.fillStyle = v.pop2;
+  ctx.beginPath();
+  ctx.arc(14, 14, r + 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = v.pop;
+  ctx.beginPath();
+  ctx.arc(0, 0, r + 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+  // Cover: scale the shorter side to the circle, centre the rest.
+  const s = (2 * r) / Math.min(img.naturalWidth, img.naturalHeight);
+  const w = img.naturalWidth * s;
+  const h = img.naturalHeight * s;
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
 }
 
 export function cardBlob(canvas: HTMLCanvasElement): Promise<Blob> {

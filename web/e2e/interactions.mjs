@@ -83,6 +83,11 @@ await page.setInputFiles("input[type=file][accept]", zip);
 await page.waitForSelector(".play");
 await page.click(".play");
 await page.waitForSelector(".frame");
+// The opening slide shows your profile photo, read from inside the zip.
+const photo = await page
+  .waitForSelector(".avatar img", { timeout: 5000 })
+  .then((el) => el.evaluate((i) => ({ src: i.src, w: i.naturalWidth })), () => null);
+check("profile photo from the export", photo !== null && photo.src.startsWith("blob:") && photo.w > 0, JSON.stringify(photo));
 
 // Slide 1 runs 6.5 s, then advances on its own.
 await page.waitForTimeout(7200);
@@ -150,6 +155,19 @@ await page.click(".toggle");
 await page.waitForTimeout(500);
 const after = await page.$eval("canvas.card", (c) => c.toDataURL());
 check("hide names redraws card", before !== after);
+// The photo is drawn top right when names show, and gone with Hide names on.
+const corner = () =>
+  page.$eval("canvas.card", (c) => {
+    const d = c.getContext("2d").getImageData(c.width - 80 - 95, 80 + 115, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+const hidden = await corner();
+await page.click(".toggle");
+await page.waitForTimeout(500);
+const shown = await corner();
+check("card photo shows, and hides with names", JSON.stringify(shown) !== JSON.stringify(hidden), `shown ${shown} hidden ${hidden}`);
+await page.click(".toggle");
+await page.waitForTimeout(300);
 const [download] = await Promise.all([page.waitForEvent("download"), page.click(".row >> text=Save PNG")]);
 const file = await download.path();
 check("save PNG downloads", download.suggestedFilename() === "instawrapped-2025.png" && statSync(file).size > 20000,

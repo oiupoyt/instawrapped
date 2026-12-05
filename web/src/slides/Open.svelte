@@ -3,7 +3,12 @@
   import Marquee from "../components/Marquee.svelte";
   import Echo from "../components/Echo.svelte";
 
-  let { owner, label, days }: { owner: string | null; label: string; days: number } = $props();
+  let {
+    owner,
+    label,
+    days,
+    photo = null,
+  }: { owner: string | null; label: string; days: number; photo?: string | null } = $props();
   const chars = $derived(Math.max(4, [...label].length));
 </script>
 
@@ -13,6 +18,12 @@
 
 <div class="content wrap">
   <p class="fade"><span class="tape label">instawrapped</span></p>
+  {#if photo}
+    <!-- Your own profile photo from the export, in the flow so it never covers text. -->
+    <div class="avatar pop" style="--d:60ms">
+      <img src={photo} alt={owner ? `${owner}'s profile photo` : "Your profile photo"} />
+    </div>
+  {/if}
   {#if owner}
     <p class="display hello mask" style="--d:100ms"><span>{owner},</span></p>
   {/if}
@@ -35,6 +46,22 @@
     justify-content: center;
     gap: 2cqh;
     padding-bottom: 12cqh;
+  }
+  .avatar {
+    width: min(34cqw, 19cqh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    padding: 1.2cqw;
+    background: var(--pop);
+    rotate: -6deg;
+    box-shadow: 1.6cqw 1.6cqw 0 var(--pop2);
+  }
+  .avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
   }
   .hello {
     font-size: min(13cqw, 7cqh);

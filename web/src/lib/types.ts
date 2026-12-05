@@ -17,6 +17,8 @@ export interface Summary {
   format: "json" | "html" | "unknown";
   /** How the export was read (HTML time zone, minute precision). Shown before playing. */
   notes: string[];
+  /** Path inside the export of your current profile photo. */
+  ownerPhoto: string | null;
 }
 
 export interface ChatStat {

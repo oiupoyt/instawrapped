@@ -127,8 +127,9 @@
         </li>
         <li>
           Set <strong>Date range</strong> to cover the year you want (or All time). Set <strong>Format</strong> to
-          <strong class="hl">JSON</strong>. HTML works too, but its times are only to the minute. Set <strong>Media quality</strong> to <strong>Low</strong>:
-          photos and videos aren't used, and it keeps the download small.
+          <strong class="hl">HTML</strong>. Instagram often switches it to HTML even if you pick JSON, so instawrapped is
+          built around HTML. Set <strong>Media quality</strong> to <strong>Low</strong>: photos and videos aren't used,
+          and it keeps the download small.
         </li>
         <li>
           Tap <strong>Start export</strong>. Meta emails you when it's ready, which can take from minutes to a few days.

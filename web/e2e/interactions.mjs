@@ -9,6 +9,7 @@ import { statSync } from "node:fs";
 
 const url = process.argv[2] ?? "http://127.0.0.1:8099/";
 const zip = resolve(process.argv[3] ?? "../exports/demo-export.zip");
+const site = new URL(url).origin + "/";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium" });
 const ctx = await browser.newContext({
@@ -45,6 +46,39 @@ check("tab icon served", icon.ok && icon.headers.get("content-type")?.startsWith
 await page.goto(url);
 const tabIcon = await page.$eval('link[rel="icon"]', (l) => l.href);
 check("page links the tab icon", tabIcon.endsWith("/icon.svg"), tabIcon);
+
+// Guide: "Show me how" lands on step 1 (not the bottom of the page), Next
+// walks all six steps, and the last step leads to the drop zone.
+const inView = (sel) =>
+  page.$eval(sel, (el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= -2 && r.top < innerHeight;
+  });
+await page.waitForTimeout(800);
+await page.click("text=Show me how");
+await page.waitForTimeout(900);
+check("Show me how scrolls to the guide", await inView("#how"));
+const stepLabel = () => page.getAttribute("article.card", "aria-label");
+const firstStep = await stepLabel();
+for (let s = 0; s < 5; s++) {
+  await page.click("text=Next step");
+  await page.waitForTimeout(150);
+}
+const lastStep = await stepLabel();
+check("guide walks six steps", firstStep.startsWith("Step 1 of 6") && lastStep.startsWith("Step 6 of 6"), `${firstStep} -> ${lastStep}`);
+await page.click('.guide button:has-text("Back")');
+check("guide Back works", (await stepLabel()).startsWith("Step 5 of 6"));
+await page.click('.guide button:has-text("Next step")');
+await page.click('.guide button:has-text("I have my zip")');
+await page.waitForTimeout(900);
+check("last step leads to the drop zone", await inView("#load-title"));
+await page.click("text=Show all steps at once");
+check("all-steps list shows six", (await page.$$(".guide .list li")).length === 6);
+await page.evaluate(() => scrollTo(0, 0));
+await page.click(".ctas >> text=I have my zip");
+await page.waitForTimeout(900);
+check("I have my zip scrolls to the drop zone", await inView("#load-title"));
+
 await page.setInputFiles("input[type=file][accept]", zip);
 await page.waitForSelector(".play");
 await page.click(".play");
@@ -116,15 +150,41 @@ await page.click(".toggle");
 await page.waitForTimeout(500);
 const after = await page.$eval("canvas.card", (c) => c.toDataURL());
 check("hide names redraws card", before !== after);
-const [download] = await Promise.all([page.waitForEvent("download"), page.click("button.primary")]);
+const [download] = await Promise.all([page.waitForEvent("download"), page.click(".row >> text=Save PNG")]);
 const file = await download.path();
 check("save PNG downloads", download.suggestedFilename() === "instawrapped-2025.png" && statSync(file).size > 20000,
   `${download.suggestedFilename()} ${statSync(file).size} bytes`);
 
+// Share my wrapped: this browser can't share files, so the panel opens.
+const cardSlide = await slideNo();
+await page.click('button:has-text("Share my wrapped")');
+// The image is encoded (and a system share attempted) before the panel shows.
+// It must open right away: a tap that does nothing for seconds reads as broken.
+const shareT0 = Date.now();
+const opened = await page.waitForSelector("#share-title", { timeout: 1000 }).then(() => true, () => false);
+const why = opened
+  ? `${Date.now() - shareT0} ms`
+  : await page.evaluate(() => {
+      const h = document.querySelector("#share-title");
+      if (!h) return `no heading; dialogs=${document.querySelectorAll("[role=dialog]").length}`;
+      const r = h.getBoundingClientRect();
+      const s = getComputedStyle(h.closest("[role=dialog]"));
+      return `top=${Math.round(r.top)} h=${Math.round(r.height)} vis=${s.visibility} op=${s.opacity} disp=${s.display}`;
+    });
+check("share panel opens", opened, why);
+await page.click('[role=dialog] button:has-text("Copy image")');
+await page.waitForTimeout(400);
+const clipTypes = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((i) => i.types));
+check("copy image puts a PNG on the clipboard", clipTypes.includes("image/png"), clipTypes.join(","));
+const appLinks = await page.$$eval("[role=dialog] .apps a", (as) => as.map((a) => a.href));
+check("share apps carry the site link", appLinks.length === 4 && appLinks.every((h) => h.includes(encodeURIComponent(site))), `${appLinks.length} links`);
+await page.keyboard.press("Escape");
+await page.waitForTimeout(300);
+check("Escape closes the panel and stays on the card", !(await page.isVisible("[role=dialog]")) && (await slideNo()) === cardSlide);
+
 // Last slide: invite friends. The link is the site address and nothing else.
 await page.keyboard.press("ArrowRight");
 await page.waitForTimeout(1500);
-const site = new URL(url).origin + "/";
 const qrLabel = await page.getAttribute("svg.qr", "aria-label");
 check("invite slide QR encodes the site", qrLabel === `QR code that opens ${site}`, qrLabel ?? "no QR");
 await page.click("text=Copy link");

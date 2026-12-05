@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use serde_json::Value;
 
 use crate::fix::fix_value;
+use crate::html;
 use crate::model::{
-    Event, EventKind, Export, Message, MessageKind, Ms, Reaction, ShareKind, Thread,
+    Event, EventKind, Export, Format, Message, MessageKind, Ms, Reaction, ShareKind, Thread,
 };
 
 /// Folders that hold DM threads, each thread in its own sub-folder.
@@ -28,18 +29,28 @@ const MAX_TS: Ms = 2_208_988_800_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum FileKind {
-    Messages { thread_key: String },
+    Messages {
+        thread_key: String,
+    },
     PersonalInfo,
     Events(EventKind),
+    /// Records with both an exact UTC time and the formatted one (HTML only).
+    Calibration,
 }
+
+/// Meta's HTML exports in the one real export checked used a fixed UTC-8.
+/// Used only when no login records are available to measure the offset.
+const DEFAULT_HTML_OFFSET_MS: Ms = -8 * 3_600_000;
 
 fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").trim_start_matches("./").to_string()
 }
 
-/// Strips a trailing `_<digits>` from a file stem: `posts_1` -> `posts`.
+/// Strips the extension and a trailing `_<digits>`: `posts_1.json` -> `posts`.
 fn base_stem(file_name: &str) -> Option<&str> {
-    let stem = file_name.strip_suffix(".json")?;
+    let stem = file_name
+        .strip_suffix(".json")
+        .or_else(|| file_name.strip_suffix(".html"))?;
     match stem.rsplit_once('_') {
         Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => {
             Some(head)
@@ -52,6 +63,14 @@ fn classify(path: &str) -> Option<FileKind> {
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     let (file_name, dirs) = segments.split_last()?;
     let stem = base_stem(file_name)?;
+    // Insights pages reuse names like stories/reels but describe reach, not
+    // things you posted.
+    if dirs.contains(&"past_instagram_insights") {
+        return None;
+    }
+    if stem == "logout_activity" {
+        return Some(FileKind::Calibration);
+    }
 
     if stem == "message" {
         let n = dirs.len();
@@ -97,7 +116,18 @@ fn classify(path: &str) -> Option<FileKind> {
 /// Whether a path is worth reading. Lets archive readers skip media entries.
 pub fn wants(path: &str) -> bool {
     let p = normalize_path(path);
-    p.ends_with(".json") && classify(&p).is_some()
+    (p.ends_with(".json") || p.ends_with(".html")) && classify(&p).is_some()
+}
+
+/// HTML data is kept apart, with naive wall-clock times, until `finish`
+/// knows the zone to convert from (and whether JSON makes it redundant).
+#[derive(Default)]
+struct HtmlParts {
+    seen: bool,
+    threads: HashMap<String, (Option<String>, Vec<Message>)>,
+    events: Vec<Event>,
+    sources: BTreeSet<EventKind>,
+    offsets: Vec<Ms>,
 }
 
 #[derive(Default)]
@@ -108,6 +138,8 @@ pub struct ExportBuilder {
     owner_hints: Vec<String>,
     seen: HashSet<String>,
     warnings: Vec<String>,
+    json_seen: bool,
+    html: HtmlParts,
 }
 
 impl ExportBuilder {
@@ -126,6 +158,10 @@ impl ExportBuilder {
         if !self.seen.insert(path.clone()) {
             return;
         }
+        if path.ends_with(".html") {
+            return self.add_html(&path, kind, bytes);
+        }
+        self.json_seen = true;
         let mut value: Value = match serde_json::from_slice(bytes) {
             Ok(v) => v,
             Err(e) => {
@@ -147,7 +183,85 @@ impl ExportBuilder {
                     })
                 }));
             }
+            FileKind::Calibration => {}
         }
+    }
+
+    fn add_html(&mut self, path: &str, kind: FileKind, bytes: &[u8]) {
+        let Ok(src) = std::str::from_utf8(bytes) else {
+            self.warnings.push(format!("{path}: not valid UTF-8"));
+            return;
+        };
+        let root = html::parse(src);
+        let h = &mut self.html;
+        h.seen = true;
+        match kind {
+            FileKind::Messages { thread_key } => {
+                let (title, messages) = html::messages(&root);
+                let entry = h.threads.entry(thread_key).or_default();
+                if entry.0.is_none() {
+                    entry.0 = title;
+                }
+                entry.1.extend(messages);
+            }
+            FileKind::PersonalInfo => self.owner_hints.extend(html::owner_names(&root)),
+            FileKind::Calibration => h.offsets.extend(html::calibration(&root)),
+            FileKind::Events(kind) => {
+                if kind == EventKind::Login {
+                    h.offsets.extend(html::calibration(&root));
+                }
+                h.sources.insert(kind);
+                h.events
+                    .extend(html::records(&root).into_iter().map(|(ts, target)| Event {
+                        ts,
+                        kind,
+                        target,
+                    }));
+            }
+        }
+    }
+
+    /// Moves HTML data into the main collections, converting naive times to
+    /// UTC with the offset measured from login records (or the default).
+    fn merge_html(&mut self, notes: &mut Vec<String>) {
+        let h = std::mem::take(&mut self.html);
+        let (offset, measured) = html_offset(&h.offsets);
+        let zone = utc_label(offset);
+        notes.push(if measured {
+            format!(
+                "This is an HTML export: its times are to the minute and were written in {zone}. \
+                 The offset was measured from your login records, which also carry exact times."
+            )
+        } else {
+            format!(
+                "This is an HTML export: its times are to the minute and carry no time zone. \
+                 We assumed {zone}, which Meta used in the HTML export we checked; hours may be \
+                 off if yours differs. A JSON export avoids this."
+            )
+        });
+        notes.push("Reply speed is skipped because it needs times to the second.".into());
+        for (key, (title, mut messages)) in h.threads {
+            messages.iter_mut().for_each(|m| m.ts -= offset);
+            self.threads.insert(
+                key.clone(),
+                Thread {
+                    key,
+                    title: title.unwrap_or_default(),
+                    participants: Vec::new(),
+                    messages,
+                    group_hint: None,
+                },
+            );
+        }
+        // posts.html lists a carousel's time once per photo and posts_1 repeats
+        // posts, so one timestamp is one post. Stories and reels are one record
+        // each; several posted in the same minute are still separate.
+        let mut post_times: HashSet<Ms> = HashSet::new();
+        self.events.extend(h.events.into_iter().filter_map(|mut e| {
+            e.ts -= offset;
+            (e.kind != EventKind::Post || post_times.insert(e.ts)).then_some(e)
+        }));
+        self.sources.extend(h.sources);
     }
 
     fn add_thread(&mut self, key: String, v: &Value) {
@@ -156,6 +270,7 @@ impl ExportBuilder {
             title: String::new(),
             participants: Vec::new(),
             messages: Vec::new(),
+            group_hint: None,
         });
         if thread.title.is_empty() {
             thread.title = str_at(v, "title").unwrap_or_default().to_string();
@@ -173,7 +288,21 @@ impl ExportBuilder {
             .extend(array_at(v, "messages").filter_map(parse_message));
     }
 
-    pub fn finish(self) -> Export {
+    pub fn finish(mut self) -> Export {
+        let mut notes = Vec::new();
+        let use_html = self.html.seen && !self.json_seen;
+        if self.html.seen && self.json_seen {
+            self.warnings
+                .push("found both JSON and HTML export files; using the JSON ones".into());
+        }
+        let format = match (self.json_seen, use_html) {
+            (true, _) => Format::Json,
+            (false, true) => Format::Html,
+            _ => Format::Unknown,
+        };
+        if use_html {
+            self.merge_html(&mut notes);
+        }
         let mut warnings = self.warnings;
         let mut threads: Vec<Thread> = self.threads.into_values().collect();
         for t in &mut threads {
@@ -193,6 +322,11 @@ impl ExportBuilder {
             warnings
                 .push("could not tell which DM sender is you; message stats are skipped".into());
         }
+        if use_html && let Some(me) = owner.as_deref() {
+            threads
+                .iter_mut()
+                .for_each(|t| t.group_hint = Some(html_is_group(t, me)));
+        }
         let mut events = self.events;
         events.sort_by_key(|e| e.ts);
         Export {
@@ -201,7 +335,55 @@ impl ExportBuilder {
             events,
             sources: self.sources,
             warnings,
+            format,
+            minute_precision: use_html,
+            notes,
         }
+    }
+}
+
+/// HTML chats list no participants, only who spoke. Two or more other
+/// speakers make a group; with one, a title that is not that person's name
+/// (a group name) does too.
+fn html_is_group(t: &Thread, owner: &str) -> bool {
+    let others: Vec<&String> = t.participants.iter().filter(|p| *p != owner).collect();
+    match others.as_slice() {
+        [] => false,
+        [one] => !t.title.is_empty() && t.title != **one,
+        _ => true,
+    }
+}
+
+/// Median of the measured `naive - utc` offsets, rounded to 15 minutes
+/// (every real zone is a multiple). Needs three agreeing records; otherwise
+/// the default is used and reported as assumed.
+fn html_offset(samples: &[Ms]) -> (Ms, bool) {
+    const QUARTER: Ms = 15 * 60_000;
+    if samples.len() < 3 {
+        return (DEFAULT_HTML_OFFSET_MS, false);
+    }
+    let mut s = samples.to_vec();
+    s.sort_unstable();
+    let median = s[s.len() / 2];
+    let rounded = ((median as f64 / QUARTER as f64).round() as Ms) * QUARTER;
+    if rounded.abs() > 14 * 3_600_000 {
+        return (DEFAULT_HTML_OFFSET_MS, false);
+    }
+    (rounded, true)
+}
+
+/// `UTC−8`, `UTC+5:30`, `UTC`. Uses a real minus sign.
+fn utc_label(offset: Ms) -> String {
+    let mins = offset / 60_000;
+    if mins == 0 {
+        return "UTC".into();
+    }
+    let sign = if mins < 0 { "−" } else { "+" };
+    let (h, m) = (mins.abs() / 60, mins.abs() % 60);
+    if m == 0 {
+        format!("UTC{sign}{h}")
+    } else {
+        format!("UTC{sign}{h}:{m:02}")
     }
 }
 
@@ -275,7 +457,7 @@ fn parse_message(v: &Value) -> Option<Message> {
     })
 }
 
-fn is_system_line(s: &str) -> bool {
+pub(crate) fn is_system_line(s: &str) -> bool {
     s.ends_with(" sent an attachment.")
         || s == "Liked a message"
         || (s.starts_with("Reacted ") && s.contains(" to your message"))
@@ -487,5 +669,75 @@ mod tests {
         let e = b.finish();
         assert_eq!(e.warnings.len(), 1);
         assert!(e.events.is_empty());
+    }
+
+    #[test]
+    fn insights_are_not_your_posts() {
+        for ext in ["json", "html"] {
+            assert_eq!(
+                classify(&format!(
+                    "logged_information/past_instagram_insights/stories.{ext}"
+                )),
+                None
+            );
+            assert_eq!(
+                classify(&format!(
+                    "logged_information/past_instagram_insights/reels.{ext}"
+                )),
+                None
+            );
+            assert_eq!(
+                classify(&format!("your_instagram_activity/media/stories.{ext}")),
+                Some(FileKind::Events(EventKind::StoryPost))
+            );
+        }
+    }
+
+    #[test]
+    fn html_files_are_classified_like_json() {
+        assert_eq!(
+            classify("your_instagram_activity/messages/inbox/a_1/message_3.html"),
+            Some(FileKind::Messages {
+                thread_key: "inbox/a_1".into()
+            })
+        );
+        assert!(wants(
+            "connections/followers_and_following/followers_1.html"
+        ));
+        assert!(!wants("start_here.html"));
+        assert_eq!(
+            classify(
+                "security_and_login_information/login_and_profile_creation/logout_activity.html"
+            ),
+            Some(FileKind::Calibration)
+        );
+    }
+
+    #[test]
+    fn html_offset_needs_agreeing_samples() {
+        let h = 3_600_000;
+        assert_eq!(html_offset(&[]), (-8 * h, false));
+        assert_eq!(html_offset(&[-8 * h, -8 * h]), (-8 * h, false));
+        // Formatted times truncate seconds, so samples sit just under the hour.
+        assert_eq!(
+            html_offset(&[-8 * h - 59_000, -8 * h - 1_000, -8 * h - 30_000]),
+            (-8 * h, true)
+        );
+        assert_eq!(
+            html_offset(&[19_800_000, 19_800_000, 19_740_000]),
+            (19_800_000, true)
+        );
+        assert_eq!(
+            html_offset(&[60 * h, 60 * h, 60 * h]),
+            (-8 * h, false),
+            "absurd offsets are rejected"
+        );
+    }
+
+    #[test]
+    fn utc_labels() {
+        assert_eq!(utc_label(-8 * 3_600_000), "UTC−8");
+        assert_eq!(utc_label(19_800_000), "UTC+5:30");
+        assert_eq!(utc_label(0), "UTC");
     }
 }

@@ -14,6 +14,7 @@ pub mod archive;
 pub mod clock;
 pub mod dm;
 pub mod fix;
+mod html;
 pub mod model;
 pub mod parse;
 pub mod stats;

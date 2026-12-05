@@ -15,6 +15,19 @@ pub struct Export {
     /// A missing category means "unknown", not zero.
     pub sources: BTreeSet<EventKind>,
     pub warnings: Vec<String>,
+    pub format: Format,
+    /// HTML exports only give hours and minutes; stats that need seconds are skipped.
+    pub minute_precision: bool,
+    /// Things the user should know about how the numbers were read.
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    #[default]
+    Unknown,
+    Json,
+    Html,
 }
 
 #[derive(Debug, Clone)]
@@ -24,11 +37,14 @@ pub struct Thread {
     pub title: String,
     pub participants: Vec<String>,
     pub messages: Vec<Message>,
+    /// Set when the export says outright whether this is a group. HTML exports
+    /// list no participants, so this comes from the chat title there.
+    pub group_hint: Option<bool>,
 }
 
 impl Thread {
     pub fn is_group(&self) -> bool {
-        self.participants.len() > 2
+        self.group_hint.unwrap_or(self.participants.len() > 2)
     }
 
     /// For a one-to-one thread, the other person's name.

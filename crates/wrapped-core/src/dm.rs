@@ -298,7 +298,10 @@ pub fn compute(export: &Export, clock: &Clock, lo: Ms, hi: Ms) -> Option<Message
         reactions,
         media_sent: media,
         night_partner: night_partner(&dms, clock),
-        reply_time: reply_time(&dms, owner, &stats),
+        // Minute-precision times would turn most replies into "0 seconds".
+        reply_time: (!export.minute_precision)
+            .then(|| reply_time(&dms, owner, &stats))
+            .flatten(),
         starter: starter(&dms, owner),
         group_mvp,
     })

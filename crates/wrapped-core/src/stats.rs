@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
 use crate::dm::{self, MessageStats};
-use crate::model::{EventKind, Export, MessageKind, Ms};
+use crate::model::{EventKind, Export, Format, MessageKind, Ms};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +103,8 @@ pub struct Method {
     pub gap_minutes: u32,
     pub pad_minutes: u32,
     pub counted: Vec<&'static str>,
+    /// Timestamps were only to the minute (HTML export).
+    pub minute_precision: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -142,6 +144,10 @@ pub struct Summary {
     pub last_date: Option<String>,
     pub years: Vec<i32>,
     pub warnings: Vec<String>,
+    /// `json`, `html` or `unknown`.
+    pub format: &'static str,
+    /// How the data was read, shown before the story (e.g. HTML time zone).
+    pub notes: Vec<String>,
 }
 
 #[derive(Default)]
@@ -214,6 +220,12 @@ pub fn summary(export: &Export, tz: &str) -> Result<Summary, String> {
         last_date: date(last),
         years: years.into_iter().rev().collect(),
         warnings: export.warnings.clone(),
+        format: match export.format {
+            Format::Json => "json",
+            Format::Html => "html",
+            Format::Unknown => "unknown",
+        },
+        notes: export.notes.clone(),
     })
 }
 
@@ -415,6 +427,7 @@ fn time_spent(
             gap_minutes: opts.session_gap_minutes,
             pad_minutes: opts.session_pad_minutes,
             counted,
+            minute_precision: export.minute_precision,
         },
         total_minutes: minutes(total),
         sessions: sessions.len() as u32,

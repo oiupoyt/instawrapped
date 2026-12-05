@@ -36,8 +36,14 @@ to regenerate the PNGs.
 
 Instagram, then profile, menu, Accounts Centre (Meta Account), Your information
 and permissions, Export your information, Create export, Export to device.
-Format **JSON** (HTML won't work), media quality Low. The site has the full
-steps.
+Format **HTML**, media quality Low. The site has the full steps.
+
+HTML is the main format because Instagram often hands out HTML even when JSON
+is selected. Its times are wall-clock text to the minute with no zone; the
+offset is measured from the export's login records, which also carry exact UTC
+times (it was a fixed UTC−8 in the export checked, used as the fallback). Reply
+speed is skipped at minute precision. JSON exports still work and are read as
+before.
 
 ## Development
 

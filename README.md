@@ -16,6 +16,59 @@ make release                     # needs the wasm32 target, wasm-bindgen 0.2.130
 Pass another address as the first argument or in `INSTAWRAPPED_ADDR`
 (`0.0.0.0:8080` to reach it from your phone on the same network).
 
+## Deploy to a VPS
+
+The server is one static binary with the site built in. Visitors' phones do
+all the parsing, so the server only sends files: one thread, about 1 MB of
+memory idle and under 5 MB with 100 people downloading at once. A first visit
+is about 0.65 MB (brotli copies are built ahead of time, so nothing is
+compressed per request); return visits come from the browser cache.
+
+It runs comfortably on a 1/8 OCPU, 1 GB Oracle E2.1.Micro: measured under a
+1/8 CPU cap it served about 150 first visits a second.
+
+**1. Build the release** (on your computer):
+
+```sh
+rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+make dist
+```
+
+This writes `dist/instawrapped-<version>-x86_64-linux.tar.gz` (Oracle E2 Micro
+and most VPSes) and `...-aarch64-linux.tar.gz` (Oracle Ampere A1, ARM boards),
+plus `SHA256SUMS`. Check your server with `uname -m`: `x86_64` or `aarch64`.
+
+**2. Install** (on the server):
+
+```sh
+scp dist/instawrapped-*-x86_64-linux.tar.gz you@server:
+ssh you@server
+tar xzf instawrapped-*-x86_64-linux.tar.gz && cd instawrapped-*-linux
+sudo ./install.sh https://wrapped.example.com
+```
+
+`install.sh` puts the binary in `/usr/local/bin`, writes `/etc/instawrapped/env`,
+installs a sandboxed systemd unit (no privileges, read-only system, 64 MB cap,
+reachable only from localhost) and waits for `/healthz`. Run it again with a new
+release to upgrade.
+
+**3. HTTPS with Caddy** (needed for the share sheet and copying the card image
+on phones). Install Caddy from your distribution or caddyserver.com, then:
+
+```sh
+sudo cp Caddyfile /etc/caddy/Caddyfile       # edit the domain first
+sudo systemctl reload caddy
+```
+
+Point the domain's DNS at the server and open ports 80 and 443. On Oracle Cloud
+that means both the VCN security list and the instance firewall
+(`sudo firewall-cmd --add-service=http --add-service=https --permanent && sudo firewall-cmd --reload`
+on Oracle Linux, or the iptables rules on Ubuntu images). Caddy keeps no access
+log by default, so visitor IPs are not stored.
+
+Useful commands: `systemctl status instawrapped`, `journalctl -u instawrapped`
+(it logs only startup lines, never requests), `curl localhost:8080/healthz`.
+
 ## Link previews
 
 Chat apps only show the preview image when its URL is absolute. Set the

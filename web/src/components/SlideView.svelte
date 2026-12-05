@@ -78,7 +78,7 @@
   {:else if d.kind === "liked"}<Liked list={d.list} />
   {:else if d.kind === "follows"}<Follows follows={d.follows} {enter} />
   {:else if d.kind === "time"}<Time time={d.time} {enter} {setModal} />
-  {:else if d.kind === "summary"}<SummaryCard {wrapped} {label} {onreplay} {onexit} />
+  {:else if d.kind === "summary"}<SummaryCard {wrapped} {label} {onreplay} {onexit} {setModal} />
   {:else if d.kind === "invite"}<Invite {onreplay} />
   {/if}
   </div>

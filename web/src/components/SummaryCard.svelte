@@ -1,11 +1,26 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { VARIANTS, cardBlob, cardRows, drawCard } from "../lib/card";
   import { reducedMotion } from "../lib/motion";
-  import { INVITE_TEXT, siteUrl } from "../lib/invite";
+  import { shareTargets, siteUrl } from "../lib/invite";
   import type { Wrapped } from "../lib/types";
 
-  let { wrapped, label, onreplay, onexit }: { wrapped: Wrapped; label: string; onreplay: () => void; onexit: () => void } =
-    $props();
+  let {
+    wrapped,
+    label,
+    onreplay,
+    onexit,
+    setModal,
+  }: {
+    wrapped: Wrapped;
+    label: string;
+    onreplay: () => void;
+    onexit: () => void;
+    setModal: (open: boolean) => void;
+  } = $props();
+
+  /** Text that goes with the card when it is shared. */
+  const SHARE_TEXT = "My year on Instagram, wrapped. Make yours (it runs in your browser, nothing gets uploaded):";
 
   let canvas: HTMLCanvasElement;
   let hideNames = $state(false);
@@ -24,7 +39,12 @@
     const t = setTimeout(
       () =>
         drawCard(canvas, wrapped, label, hide, v).then(
-          () => (drawn = true),
+          () => {
+            drawn = true;
+            // Encode now, not on tap: PNG encoding can take seconds on a slow
+            // phone, and the share sheet only opens shortly after a tap.
+            png = cardBlob(canvas);
+          },
           (e) => (status = String(e)),
         ),
       wait,
@@ -32,10 +52,13 @@
     return () => clearTimeout(t);
   });
 
+  let png: Promise<Blob> | null = null;
+  const image = () => (png ??= cardBlob(canvas));
+
   const fileName = $derived(`instawrapped-${label.replace(/[^\w-]+/g, "-").toLowerCase()}.png`);
 
   async function save() {
-    const url = URL.createObjectURL(await cardBlob(canvas));
+    const url = URL.createObjectURL(await image());
     const a = document.createElement("a");
     a.href = url;
     a.download = fileName;
@@ -44,16 +67,55 @@
     status = "Saved to your downloads.";
   }
 
-  const canShare = typeof navigator.canShare === "function";
+  const canCopyImage = typeof ClipboardItem === "function" && typeof navigator.clipboard?.write === "function";
+  const targets = shareTargets(siteUrl(), SHARE_TEXT);
 
+  let sheet = $state(false);
+  let opener: HTMLButtonElement;
+  let firstAction = $state<HTMLButtonElement>();
+
+  // Phones that can share files get the system share sheet with the image.
+  // Elsewhere a panel offers copy, save and app links. Either way the image
+  // goes only where the user sends it; this page uploads nothing.
   async function share() {
-    const file = new File([await cardBlob(canvas)], fileName, { type: "image/png" });
-    if (!navigator.canShare?.({ files: [file] })) return save();
+    status = "";
+    if (typeof navigator.canShare === "function") {
+      const file = new File([await image()], fileName, { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: `${SHARE_TEXT} ${siteUrl()}` });
+          return;
+        } catch (e) {
+          if ((e as DOMException).name === "AbortError") return;
+        }
+      }
+    }
+    sheet = true;
+    setModal(true);
+    await tick();
+    firstAction?.focus();
+  }
+
+  function closeSheet() {
+    sheet = false;
+    setModal(false);
+    opener.focus();
+  }
+
+  function sheetKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSheet();
+    }
+  }
+
+  async function copyImage() {
     try {
-      // Hands the image to the device's share sheet; nothing is uploaded by this page.
-      await navigator.share({ files: [file], text: `${INVITE_TEXT} ${siteUrl()}` });
-    } catch (e) {
-      if ((e as DOMException).name !== "AbortError") status = "Sharing failed. Use Save instead.";
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": image() })]);
+      status = "Image copied. Paste it into any chat.";
+    } catch {
+      status = "This browser won't copy images. Save it instead.";
     }
   }
 </script>
@@ -81,8 +143,8 @@
     </label>
   </div>
   <div class="row fade" style="--d:350ms">
-    <button class="primary label" onclick={save}>Save PNG</button>
-    {#if canShare}<button class="label" onclick={share}>Share</button>{/if}
+    <button class="primary label" bind:this={opener} onclick={share}>Share my wrapped</button>
+    <button class="label" onclick={save}>Save PNG</button>
   </div>
   <div class="row fade" style="--d:420ms">
     <button class="label" onclick={onreplay}>Watch again</button>
@@ -90,6 +152,31 @@
   </div>
   <p class="label status" aria-live="polite">{status}</p>
 </div>
+
+{#if sheet}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-title" tabindex="-1" onkeydown={sheetKey}>
+    <h3 id="share-title" class="display">Share your wrapped</h3>
+    <p class="hint">{hideNames ? "Names are hidden on this card." : "Your card shows names. Tick Hide names first if you'd rather not."}</p>
+    <div class="actions">
+      {#if canCopyImage}
+        <button class="primary label" bind:this={firstAction} onclick={copyImage}>Copy image</button>
+        <button class="label" onclick={save}>Save PNG</button>
+      {:else}
+        <button class="primary label" bind:this={firstAction} onclick={save}>Save PNG</button>
+      {/if}
+    </div>
+    <p class="hint">Then send it with a link to instawrapped:</p>
+    <ul class="apps">
+      {#each targets as t (t.name)}
+        <li><a class="label" href={t.href} target="_blank" rel="noopener noreferrer">{t.name}</a></li>
+      {/each}
+    </ul>
+    <p class="hint small">These apps get the text and the link. Attach the image you copied or saved.</p>
+    <p class="label status" aria-live="polite">{status}</p>
+    <button class="label close" onclick={closeSheet}>Close</button>
+  </div>
+{/if}
 
 <style>
   .wrap {
@@ -218,5 +305,66 @@
   .status {
     min-height: 1.2em;
     color: #c8ff3d;
+  }
+  .sheet {
+    position: absolute;
+    inset: auto 0 0 0;
+    max-height: 88%;
+    overflow-y: auto;
+    padding: 26px 6cqw calc(env(safe-area-inset-bottom) + 22px);
+    background: var(--cream);
+    color: var(--ink);
+    border-radius: 28px 28px 0 0;
+    display: grid;
+    gap: 12px;
+    z-index: 20;
+    animation: fade-up 300ms var(--ease-out) both;
+    --fg: var(--ink);
+  }
+  .sheet h3 {
+    font-size: 2.2rem;
+  }
+  .sheet .hint {
+    font-size: 0.9rem;
+  }
+  .sheet .small {
+    font-size: 0.8rem;
+  }
+  .sheet .actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+  .sheet button {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .sheet button.primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--cream);
+  }
+  .sheet .status {
+    color: var(--ink);
+  }
+  .apps {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .apps a {
+    display: inline-grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: #3d2bff;
+    color: var(--cream);
+    text-decoration: none;
+  }
+  .close {
+    justify-self: start;
   }
 </style>

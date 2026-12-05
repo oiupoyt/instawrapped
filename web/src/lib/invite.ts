@@ -10,8 +10,8 @@ export const INVITE_TEXT =
   "I made my Instagram Wrapped with instawrapped. It runs in your browser, so your DMs never get uploaded. Try yours:";
 
 /** Share targets that take a prefilled message. Each one only receives the text and the link. */
-export function shareTargets(url: string): { name: string; href: string }[] {
-  const text = encodeURIComponent(INVITE_TEXT);
+export function shareTargets(url: string, message: string = INVITE_TEXT): { name: string; href: string }[] {
+  const text = encodeURIComponent(message);
   const u = encodeURIComponent(url);
   return [
     { name: "WhatsApp", href: `https://wa.me/?text=${text}%20${u}` },

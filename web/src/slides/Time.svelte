@@ -79,6 +79,9 @@
       Scrolling, watching and reading leave no timestamp, so time spent only browsing is missing, and the real total is
       probably higher. Averages use the {num(t.daysCovered)} days of this range that your export covers.
     </p>
+    {#if t.method.minutePrecision}
+      <p>Your export is in HTML format, which gives times to the minute only, so each session can be a minute off.</p>
+    {/if}
     <button class="close label" bind:this={closer} onclick={hide}>Close</button>
   </div>
 {/if}

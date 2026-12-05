@@ -127,7 +127,7 @@
         </li>
         <li>
           Set <strong>Date range</strong> to cover the year you want (or All time). Set <strong>Format</strong> to
-          <strong class="hl">JSON</strong>; HTML won't work. Set <strong>Media quality</strong> to <strong>Low</strong>:
+          <strong class="hl">JSON</strong>. HTML works too, but its times are only to the minute. Set <strong>Media quality</strong> to <strong>Low</strong>:
           photos and videos aren't used, and it keeps the download small.
         </li>
         <li>

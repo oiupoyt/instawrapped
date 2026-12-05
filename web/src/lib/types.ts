@@ -14,6 +14,9 @@ export interface Summary {
   lastDate: string | null;
   years: number[];
   warnings: string[];
+  format: "json" | "html" | "unknown";
+  /** How the export was read (HTML time zone, minute precision). Shown before playing. */
+  notes: string[];
 }
 
 export interface ChatStat {
@@ -82,7 +85,7 @@ export interface Activity {
 
 export interface TimeSpent {
   estimate: true;
-  method: { gapMinutes: number; padMinutes: number; counted: string[] };
+  method: { gapMinutes: number; padMinutes: number; counted: string[]; minutePrecision: boolean };
   totalMinutes: number;
   sessions: number;
   longestSessionMinutes: number;

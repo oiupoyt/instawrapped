@@ -46,7 +46,7 @@ function load(id: number, items: Item[], tz: string): string {
   if (read === 0) {
     const why = failures.length ? ` (${failures.join("; ")})` : "";
     throw new Error(
-      `No Instagram JSON files found${why}. Check that the export was created with the JSON format, not HTML.`,
+      `No Instagram data found in that${why}. Pick the zip (or zips) Instagram emailed you, or the unzipped folder.`,
     );
   }
   session.finish();

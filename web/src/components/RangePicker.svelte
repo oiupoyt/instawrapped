@@ -93,6 +93,13 @@
       <span class="hint">Days and hours are counted in this zone. It starts as your device's.</span>
     </label>
 
+    {#if summary.notes.length}
+      <div class="notes">
+        <p class="label">{summary.format === "html" ? "HTML export" : "Good to know"}</p>
+        {#each summary.notes as n (n)}<p>{n}</p>{/each}
+      </div>
+    {/if}
+
     <button class="play display" disabled={!valid || busy} onclick={play}>{busy ? "Wrapping…" : "Play my wrapped"}</button>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -189,6 +196,15 @@
     font-weight: 400;
     text-transform: none;
     letter-spacing: 0;
+  }
+  .notes {
+    display: grid;
+    gap: 8px;
+    padding: 16px 18px;
+    border-radius: 18px;
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 0.85rem;
   }
   .hint-err,
   .error {

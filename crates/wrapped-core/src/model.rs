@@ -20,6 +20,8 @@ pub struct Export {
     pub minute_precision: bool,
     /// Things the user should know about how the numbers were read.
     pub notes: Vec<String>,
+    /// Path inside the export of the owner's current profile photo.
+    pub owner_photo: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

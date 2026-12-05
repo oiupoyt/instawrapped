@@ -67,6 +67,7 @@ fn nc(name: &str, count: u32) -> NameCount {
 fn owner_and_mojibake() {
     let e = load();
     assert_eq!(e.owner.as_deref(), Some("Kat Ö"));
+    assert_eq!(e.owner_photo.as_deref(), Some("media/other/2_now.jpg"));
     let titles: Vec<&str> = e.threads.iter().map(|t| t.title.as_str()).collect();
     assert!(titles.contains(&"Alice 🌸"), "{titles:?}");
     assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
@@ -271,7 +272,7 @@ fn zip_and_split_zips_match_folder() {
 
     let mut b = ExportBuilder::new();
     let read = archive::add_zip(&mut b, Cursor::new(zip_of(&files, ""))).unwrap();
-    assert_eq!(read, 14, "media and unknown files are skipped");
+    assert_eq!(read, 15, "media and unknown files are skipped");
     assert_eq!(
         compute(&b.finish(), &year("Asia/Kolkata")).unwrap(),
         expected

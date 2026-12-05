@@ -36,6 +36,8 @@ enum FileKind {
     Events(EventKind),
     /// Records with both an exact UTC time and the formatted one (HTML only).
     Calibration,
+    /// The owner's profile photo history.
+    ProfilePhotos,
 }
 
 /// Meta's HTML exports in the one real export checked used a fixed UTC-8.
@@ -84,6 +86,7 @@ fn classify(path: &str) -> Option<FileKind> {
     let in_dir = |name: &str| dirs.contains(&name);
     let kind = match stem {
         "personal_information" => return Some(FileKind::PersonalInfo),
+        "profile_photos" => return Some(FileKind::ProfilePhotos),
         "liked_posts" => EventKind::Like,
         "liked_comments" => EventKind::CommentLike,
         "post_comments" | "reels_comments" => EventKind::Comment,
@@ -128,6 +131,7 @@ struct HtmlParts {
     events: Vec<Event>,
     sources: BTreeSet<EventKind>,
     offsets: Vec<Ms>,
+    profile_photos: Vec<(Ms, String)>,
 }
 
 #[derive(Default)]
@@ -140,6 +144,7 @@ pub struct ExportBuilder {
     warnings: Vec<String>,
     json_seen: bool,
     html: HtmlParts,
+    profile_photos: Vec<(Ms, String)>,
 }
 
 impl ExportBuilder {
@@ -184,6 +189,13 @@ impl ExportBuilder {
                 }));
             }
             FileKind::Calibration => {}
+            FileKind::ProfilePhotos => {
+                self.profile_photos
+                    .extend(records(&value).filter_map(|item| {
+                        let uri = str_at(item, "uri").filter(|u| !u.contains("://"))?;
+                        Some((find_ts(item)?, uri.to_string()))
+                    }));
+            }
         }
     }
 
@@ -206,6 +218,7 @@ impl ExportBuilder {
             }
             FileKind::PersonalInfo => self.owner_hints.extend(html::owner_names(&root)),
             FileKind::Calibration => h.offsets.extend(html::calibration(&root)),
+            FileKind::ProfilePhotos => h.profile_photos.extend(html::profile_photos(&root)),
             FileKind::Events(kind) => {
                 if kind == EventKind::Login {
                     h.offsets.extend(html::calibration(&root));
@@ -300,6 +313,13 @@ impl ExportBuilder {
             (false, true) => Format::Html,
             _ => Format::Unknown,
         };
+        // Only ordering matters here, so HTML's naive times are fine as they are.
+        let photos = if use_html {
+            std::mem::take(&mut self.html.profile_photos)
+        } else {
+            std::mem::take(&mut self.profile_photos)
+        };
+        let owner_photo = photos.into_iter().max_by_key(|(ts, _)| *ts).map(|(_, p)| p);
         if use_html {
             self.merge_html(&mut notes);
         }
@@ -336,6 +356,7 @@ impl ExportBuilder {
             format,
             minute_precision: use_html,
             notes,
+            owner_photo,
         }
     }
 }

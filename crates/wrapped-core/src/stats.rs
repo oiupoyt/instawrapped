@@ -148,6 +148,8 @@ pub struct Summary {
     pub format: &'static str,
     /// How the data was read, shown before the story (e.g. HTML time zone).
     pub notes: Vec<String>,
+    /// Path inside the export of your current profile photo, if it has one.
+    pub owner_photo: Option<String>,
 }
 
 #[derive(Default)]
@@ -226,6 +228,7 @@ pub fn summary(export: &Export, tz: &str) -> Result<Summary, String> {
             Format::Unknown => "unknown",
         },
         notes: export.notes.clone(),
+        owner_photo: export.owner_photo.clone(),
     })
 }
 

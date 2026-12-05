@@ -22,6 +22,7 @@ pub(crate) struct El {
     name: String,
     class: String,
     href: Option<String>,
+    src: Option<String>,
     children: Vec<Node>,
 }
 
@@ -79,6 +80,7 @@ fn convert(handle: tl::NodeHandle, parser: &tl::Parser, depth: usize) -> Option<
             Some(Node::El(El {
                 class: attr("class").unwrap_or_default(),
                 href: attr("href"),
+                src: attr("src"),
                 name,
                 children,
             }))
@@ -398,6 +400,30 @@ fn target(b: &El) -> Option<String> {
         .filter(|e| e.name == "h2")
         .find_map(pick)
         .or_else(|| all.iter().filter(|e| e.name == "a").find_map(pick))
+}
+
+/// `(naive ms, image path)` for each record in profile_photos.html. Paths are
+/// relative to the export root, as the export writes them; web links are skipped.
+pub(crate) fn profile_photos(root: &El) -> Vec<(Ms, String)> {
+    let Some(main) = root.find("main") else {
+        return Vec::new();
+    };
+    let mut boxes = Vec::new();
+    main.walk(&mut boxes);
+    boxes
+        .into_iter()
+        .filter(|b| b.is_block())
+        .filter_map(|b| {
+            let ts = b.texts().iter().find_map(|t| parse_date(t))?;
+            let mut all = Vec::new();
+            b.walk(&mut all);
+            let src = all
+                .iter()
+                .filter(|e| e.name == "img")
+                .find_map(|e| e.src.clone().filter(|s| !s.contains("://")))?;
+            Some((ts, src))
+        })
+        .collect()
 }
 
 /// `Name` and `Username` from personal_information.html: table rows whose

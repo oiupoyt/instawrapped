@@ -88,6 +88,9 @@ impl Seek for BlobReader {
 pub struct Session {
     builder: Option<ExportBuilder>,
     export: Option<Export>,
+    /// The zips this session read, kept so one image (the owner's profile
+    /// photo) can be pulled out later without reading anything else.
+    zips: Vec<Blob>,
 }
 
 #[wasm_bindgen]
@@ -97,7 +100,18 @@ impl Session {
         Session {
             builder: Some(ExportBuilder::new()),
             export: None,
+            zips: Vec::new(),
         }
+    }
+
+    /// Bytes of an image inside the loaded zips, by its export path.
+    /// Returns `undefined` when no zip has it (or it is not an image).
+    #[wasm_bindgen(js_name = readImage)]
+    pub fn read_image(&self, path: &str) -> Option<Vec<u8>> {
+        self.zips.iter().find_map(|blob| {
+            let reader = BlobReader::new(blob.clone()).ok()?;
+            archive::read_image(reader, path)
+        })
     }
 
     /// Whether a loose file from a folder upload is worth reading.
@@ -114,8 +128,9 @@ impl Session {
     /// Reads the recognised JSON entries of an export zip. Returns their count.
     #[wasm_bindgen(js_name = addZip)]
     pub fn add_zip(&mut self, blob: Blob) -> Result<u32, JsError> {
-        let reader = BlobReader::new(blob).map_err(|e| JsError::new(&format!("{e:?}")))?;
+        let reader = BlobReader::new(blob.clone()).map_err(|e| JsError::new(&format!("{e:?}")))?;
         let n = archive::add_zip(self.builder()?, reader).map_err(|e| JsError::new(&e))?;
+        self.zips.push(blob);
         Ok(n as u32)
     }
 

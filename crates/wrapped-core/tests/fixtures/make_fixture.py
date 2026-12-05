@@ -128,6 +128,11 @@ def main():
         for u, t in [("carol", "2025-01-20 12:00"), ("bob", "2025-03-05 12:00")]
     ])
 
+    write(f"{act}/media/profile_photos.json", {"ig_profile_picture": [
+        {"uri": "media/other/1_old.jpg", "creation_timestamp": sec("2023-01-01 10:00"), "title": ""},
+        {"uri": "media/other/2_now.jpg", "creation_timestamp": sec("2025-03-01 10:00"), "title": ""},
+    ]})
+
     write("personal_information/personal_information/personal_information.json", {"profile_user": [
         {"string_map_data": {"Username": {"value": "kat.test"}, "Name": {"value": ME}}},
     ]})

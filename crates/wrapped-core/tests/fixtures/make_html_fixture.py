@@ -13,6 +13,8 @@ are chosen in Asia/Kolkata (UTC+05:30) and written 13:30 earlier.
 
 import html
 import shutil
+import struct
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -21,6 +23,15 @@ IST = timezone(timedelta(hours=5, minutes=30))
 META = timezone(timedelta(hours=-8))
 ME = "_kat"
 BOX = "pam _3-95 _2ph- _a6-g uiBoxWhite noborder"
+
+
+def tiny_png():
+    """A valid 1x1 pink PNG, built with the standard library."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"\x00\xff\x4f\xa3"  # filter byte + one RGB pixel
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
 def written(ist):
@@ -160,6 +171,17 @@ def main():
     # Insights about stories are not stories you posted.
     write("logged_information/past_instagram_insights/stories.html", "Stories insights",
           "".join(record(f'<div>{written("2025-07-0%d 10:00" % d)}</div>') for d in range(1, 6)))
+
+    # Profile photo history: an older photo and the current one. The newest is used.
+    def profile_photo(path, ist):
+        return (f'<div class="{BOX}"><div><a href="{path}"><img src="{path}" class="_a6_o _3-96" /></a>'
+                f'<table><tr><td class="_2pin _a6_q"><div>Is active profile</div></td></tr></table></div>'
+                f'<div class="_3-94 _a6-o">{written(ist)}</div></div>')
+    write(f"{act}/media/profile_photos.html", "Profile photos",
+          profile_photo("media/other/111_old.jpg", "2023-02-01 10:00") + profile_photo("media/other/222_now.png", "2025-03-01 10:00"))
+    (OUT / "media/other").mkdir(parents=True, exist_ok=True)
+    (OUT / "media/other/222_now.png").write_bytes(tiny_png())
+    (OUT / "media/other/111_old.jpg").write_bytes(tiny_png())
 
     write("personal_information/personal_information/personal_information.html", "Personal information",
           f'<div class="{BOX}"><h2 class="_3-95 _2pim _a6-h _a6-i">Profile information</h2><div class="_a6-p">'

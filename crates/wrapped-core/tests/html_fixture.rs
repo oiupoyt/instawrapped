@@ -78,6 +78,51 @@ fn recognised_as_html_with_owner() {
 }
 
 #[test]
+fn owner_photo_is_the_newest_profile_photo() {
+    let e = load();
+    assert_eq!(e.owner_photo.as_deref(), Some("media/other/222_now.png"));
+    assert_eq!(
+        summary(&e, "UTC").unwrap().owner_photo.as_deref(),
+        Some("media/other/222_now.png")
+    );
+    assert!(wrapped_core::wants(
+        "your_instagram_activity/media/profile_photos.html"
+    ));
+}
+
+fn zip_with(prefix: &str) -> Vec<u8> {
+    use std::io::Write;
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default();
+    for (p, bytes) in files() {
+        w.start_file(format!("{prefix}{p}"), opts).unwrap();
+        w.write_all(&bytes).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+#[test]
+fn owner_photo_bytes_come_out_of_the_zip() {
+    let png = std::fs::read(dir().join("media/other/222_now.png")).unwrap();
+    for prefix in ["", "instagram-kat-2026/"] {
+        let got = wrapped_core::archive::read_image(
+            std::io::Cursor::new(zip_with(prefix)),
+            "media/other/222_now.png",
+        );
+        assert_eq!(got.as_deref(), Some(png.as_slice()), "prefix {prefix:?}");
+    }
+    let zip = zip_with("");
+    let read = |p: &str| wrapped_core::archive::read_image(std::io::Cursor::new(zip.clone()), p);
+    assert_eq!(read("media/other/missing.png"), None);
+    assert_eq!(
+        read("personal_information/personal_information/personal_information.html"),
+        None,
+        "images only"
+    );
+    assert_eq!(read("../media/other/222_now.png"), None);
+}
+
+#[test]
 fn zone_is_measured_from_login_records() {
     let s = summary(&load(), "Asia/Kolkata").unwrap();
     assert_eq!(s.format, "html");

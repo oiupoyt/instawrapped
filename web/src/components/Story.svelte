@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import SlideView from "./SlideView.svelte";
   import { canFullscreen, enterFullscreen, exitFullscreen } from "../lib/fullscreen";
+  import { music, setMusicMood, startMusic, stopMusic, toggleMusic } from "../lib/music.svelte";
   import { reducedMotion, stay } from "../lib/motion";
   import type { Slide } from "../lib/slides";
   import type { Wrapped } from "../lib/types";
@@ -25,6 +26,15 @@
 
   // Play already asked for fullscreen on phones; this button is for getting
   // back in after the back gesture left it, or opting in on a computer.
+  // Music plays for as long as the story is open and follows its pause
+  // state: quieter while a slide is held or a panel is open, silent when paused.
+  const mood = $derived(userPaused || hidden ? "paused" : held || modal ? "ducked" : "playing");
+  onMount(() => {
+    startMusic();
+    return stopMusic;
+  });
+  $effect(() => setMusicMood(mood));
+
   const fullscreenable = canFullscreen();
   let isFull = $state(typeof document !== "undefined" && document.fullscreenElement !== null);
   $effect(() => {
@@ -184,6 +194,23 @@
             {/if}
           </button>
         {/if}
+        <button
+          class="icon"
+          aria-label="Music"
+          aria-pressed={music.on}
+          data-music={music.status}
+          onclick={() => toggleMusic(mood)}
+        >
+          {#if music.on}
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M3 9h4l5-4v14l-5-4H3zm12.5-1.6 1.4-1.4a8.5 8.5 0 0 1 0 12l-1.4-1.4a6.5 6.5 0 0 0 0-9.2z" /></svg
+            >
+          {:else}
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M3 9h4l5-4v14l-5-4H3zm13.6 0 2.4 2.4 2.4-2.4 1.4 1.4-2.4 2.4 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4z" /></svg
+            >
+          {/if}
+        </button>
         {#if fullscreenable}
           <button
             class="icon"

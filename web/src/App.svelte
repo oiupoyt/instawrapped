@@ -4,6 +4,7 @@
   import Story from "./components/Story.svelte";
   import { Engine } from "./lib/engine";
   import { enterFullscreen, exitFullscreen } from "./lib/fullscreen";
+  import { prepareMusic, releaseMusic, unlockMusic } from "./lib/music.svelte";
   import { buildSlides, hasStory, toSlides, type Slide } from "./lib/slides";
   import type { Summary, Wrapped } from "./lib/types";
   import type { Item } from "./lib/worker";
@@ -45,6 +46,8 @@
       });
       stage = { name: "picker", summary, busy: false, error: "" };
       loadOwnerPhoto(summary.ownerPhoto);
+      // Render the music now, while the year is being picked.
+      prepareMusic();
     } catch (e) {
       forget();
       stage = { name: "landing", error: (e as Error).message, progress: null };
@@ -55,6 +58,7 @@
     // First, while still inside the tap that pressed Play: browsers refuse
     // fullscreen once the code has awaited anything.
     enterFullscreen();
+    unlockMusic();
     if (stage.name !== "picker" || !engine) return;
     const summary = stage.summary;
     stage.busy = true;
@@ -76,6 +80,7 @@
 
   function forget() {
     exitFullscreen();
+    releaseMusic();
     engine?.dispose();
     engine = null;
     if (ownerPhoto) URL.revokeObjectURL(ownerPhoto);

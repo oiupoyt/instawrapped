@@ -1,0 +1,56 @@
+[Unit]
+Description=instawrapped (static site server)
+Documentation=https://github.com/oiupoyt/instawrapped
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/instawrapped
+EnvironmentFile=-/etc/instawrapped/env
+Restart=on-failure
+RestartSec=2
+
+# Sized for a small VPS: the server idles at about 1 MB and stays under
+# 5 MB serving 100 concurrent downloads, on one thread.
+MemoryHigh=48M
+MemoryMax=64M
+TasksMax=8
+
+# Only the reverse proxy on this machine can reach it. Remove these two
+# lines if you expose the server directly instead of behind Caddy/nginx.
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+# Sandbox: it only reads its own binary and listens on one socket.
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+# Caddy gets the HTTPS certificate automatically. Replace the domain, then:
+#   sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# No `encode`: the app already sends brotli/gzip copies built ahead of time.
+# No `log`: Caddy writes no access log by default, so visitor IPs are not kept.
+
+wrapped.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8080
+}

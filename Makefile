@@ -1,6 +1,6 @@
 WASM := target/wasm32-unknown-unknown/release/wrapped_wasm.wasm
 
-.PHONY: wasm web release check demo e2e
+.PHONY: wasm web release dist check demo e2e
 
 # Needs the wasm32 target and wasm-bindgen 0.2.130 (Arch: rust-wasm, wasm-bindgen, binaryen).
 wasm:
@@ -16,6 +16,10 @@ web: wasm
 # Single binary with the frontend embedded.
 release: web
 	cargo build --release -p instawrapped
+
+# Static Linux tarballs (x86_64 + aarch64) with the deploy files. See README.
+dist: web
+	tools/dist.sh
 
 demo:
 	mkdir -p exports && python3 tools/make_demo_export.py exports/demo-export.zip

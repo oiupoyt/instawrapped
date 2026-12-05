@@ -1,36 +1,52 @@
-// A small synthesizer that renders the story's music loop into two
-// Float32Arrays. Plain TypeScript with no DOM, so it runs in a worker and
-// under Node (scripts/render-music.mjs writes it to a WAV).
+// A small synthesizer for the story's music: a 2-minute song in sections,
+// rendered one section at a time into Float32Arrays. Plain TypeScript with no
+// DOM, so it runs in a worker and under Node (scripts/render-music.mjs).
+//
+// Sections are rendered just ahead of playback and played back to back; each
+// carries a 2.5 s tail (reverb, delay, the pad's release) that overlaps the
+// next, so the joins sound continuous. Rendering a section at a time keeps
+// memory to a few MB instead of ~40 MB for the whole song.
 //
 // It only computes samples while a note sounds. A Web Audio graph processes
-// every node for the whole song: the same arrangement took about 10 s to
-// render that way, against a fraction of a second here.
+// every node for the whole song: the first version took about 10 s to render
+// 33 s that way, against well under a second per section here.
 //
-// The track: 116 BPM, D major, I–V–vi–IV (D A Bm G), 16 bars.
-//   bars 1–4   filtered intro: pad, hats, then kick and bass come in
-//   bars 5–8   the drop: claps, plucked chords, arpeggio
-//   bars 9–16  the hook on a lead synth, twice; a snare fill leads back to bar 1
+// The song: 112 BPM, 56 bars = 2:00.
+//   intro       4  D A Bm G   filtered pad and hats, kick and bass come in
+//   verse       8  D Bm G A   groove, bouncing bass, arpeggio
+//   chorus      8  D A Bm G   plucked chords, the lead hook
+//   breakdown   8  Bm G D A   drums out, a bell melody, half-time build
+//   verse 2     8  D Bm G A   a different arpeggio and a low answer to the hook
+//   chorus 2    8  D A Bm G   the hook again, a big fill
+//   final       8  up to E    the hook doubled an octave up, with the arpeggio
+//   outro       4  A B E E    resolves, the filter closes, fades into the intro
 
-export const BPM = 116;
+export const BPM = 112;
 const BEAT = 60 / BPM;
 const BAR = 4 * BEAT;
-const BARS = 16;
-export const LOOP_SECONDS = BARS * BAR;
-/** Reverb and delay ring past the loop end; that tail is folded onto the start. */
-const TAIL = 2.5;
-const PEAK = 0.89; // about -1 dBFS after normalising
+/** Seconds each section rings past its end, over the start of the next. */
+export const TAIL = 2.5;
+/**
+ * Fixed output gain, the same for every section so levels match across
+ * joins. Measured with scripts/render-music.mjs to put the song's peak at
+ * about -1 dBFS; a soft limiter catches anything above.
+ */
+const OUTPUT_GAIN = 1.3;
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-const CHORDS = [
-  { root: 38, notes: [66, 69, 74] }, // D
-  { root: 33, notes: [64, 69, 73] }, // A
-  { root: 35, notes: [66, 71, 74] }, // Bm
-  { root: 31, notes: [67, 71, 74] }, // G
-];
+const CHORDS = {
+  D: { root: 38, notes: [66, 69, 74] },
+  A: { root: 33, notes: [64, 69, 73] },
+  Bm: { root: 35, notes: [66, 71, 74] },
+  G: { root: 31, notes: [67, 71, 74] },
+};
+type ChordName = keyof typeof CHORDS;
 
-/** The hook, one bar per chord: [beat in bar, MIDI note, length in beats]. */
+/** [beat in bar, MIDI note, length in beats] */
 type Note = [number, number, number];
+
+/** The hook, one bar per chord of D A Bm G. */
 const HOOK: Note[][] = [
   [[0, 78, 0.5], [0.75, 81, 0.5], [1.5, 83, 0.5], [2, 81, 0.5], [2.5, 78, 0.75], [3.5, 76, 0.5]],
   [[0, 76, 0.5], [0.75, 78, 0.5], [1.5, 81, 1], [3, 76, 0.5], [3.5, 73, 0.5]],
@@ -39,8 +55,150 @@ const HOOK: Note[][] = [
 ];
 /** The second time round, the last bar climbs to the top D instead. */
 const HOOK_END: Note[] = [[0, 74, 0.5], [0.5, 76, 0.5], [1, 78, 0.5], [1.5, 81, 0.5], [2, 83, 0.5], [2.5, 86, 1.5]];
+/** The breakdown's bell melody over Bm G D A, then a variation. */
+const BELL: Note[][] = [
+  [[0, 83, 1], [1, 81, 0.5], [1.5, 78, 1], [2.5, 76, 0.5], [3, 78, 1]],
+  [[0, 79, 1.5], [1.5, 81, 0.5], [2, 83, 1], [3, 86, 1]],
+  [[0, 81, 1], [1, 78, 0.5], [1.5, 81, 0.5], [2, 86, 1.5], [3.5, 85, 0.5]],
+  [[0, 85, 1.5], [1.5, 83, 0.5], [2, 81, 2]],
+  [[0, 83, 0.5], [0.5, 86, 0.5], [1, 83, 0.5], [1.5, 81, 0.5], [2, 78, 2]],
+  [[0, 79, 0.5], [0.5, 83, 0.5], [1, 86, 1], [2, 88, 2]],
+];
+/** The outro's closing line over G A D D, ending on the tonic. */
+const OUTRO: Note[][] = [[[0, 83, 2], [2, 81, 2]], [[0, 81, 2], [2, 76, 2]], [[0, 78, 4]], [[0, 74, 4]]];
 /** Plucked-chord rhythm (3-3-2 feel), in beats. */
 const STABS = [0, 0.75, 1.5, 2, 2.75, 3.5];
+const ARP_UP = [0, 1, 2, 3, 2, 1];
+const ARP_ROLL = [0, 2, 1, 3, 1, 2, 3, 2];
+
+interface Bar {
+  chord: ChordName;
+  pad: number;
+  kick?: boolean;
+  /** Leaves the last beat empty for a fill (end of the intro). */
+  kickRest?: boolean;
+  clap?: "backbeat" | "halftime";
+  hats?: "offbeat" | "eighths" | "sixteenths";
+  openHat?: boolean;
+  bass?: "roots" | "bounce";
+  stabs?: boolean;
+  arp?: number[];
+  lead?: Note[];
+  /** Doubles the lead an octave up (final chorus). */
+  leadHigh?: boolean;
+  /** A low, soft echo of the hook (second verse). */
+  answer?: Note[];
+  bell?: Note[];
+  fill?: "beat" | "bar";
+  riser?: boolean;
+  crash?: boolean;
+}
+
+interface Section {
+  name: string;
+  transpose: number;
+  bars: Bar[];
+  /** Low-pass sweep: opening over the section (intro) or closing (outro). */
+  sweep?: "open" | "close";
+  /** Fades to silence over the last two bars, tail included. */
+  fadeOut?: boolean;
+}
+
+const P1: ChordName[] = ["D", "A", "Bm", "G"];
+const P2: ChordName[] = ["Bm", "G", "D", "A"];
+const P3: ChordName[] = ["D", "Bm", "G", "A"];
+/** The hook re-ordered to fit D Bm G A. */
+const HOOK_P3 = [HOOK[0], HOOK[2], HOOK[3], HOOK[1]];
+
+const bars = (prog: ChordName[], n: number, each: (i: number) => Omit<Bar, "chord">): Bar[] =>
+  Array.from({ length: n }, (_, i) => ({ chord: prog[i % 4], ...each(i) }));
+
+const verse = (second: boolean) =>
+  bars(P3, 8, (i) => ({
+    pad: 0.035,
+    kick: true,
+    clap: "backbeat",
+    hats: i < 4 ? "eighths" : "sixteenths",
+    bass: "bounce",
+    arp: second ? ARP_ROLL : ARP_UP,
+    answer: second && i >= 4 ? HOOK_P3[i % 4] : undefined,
+    crash: i === 0,
+    fill: i === 7 ? "beat" : undefined,
+  }));
+
+const chorus = (opts: { last: "beat" | "bar"; high?: boolean }) =>
+  bars(P1, 8, (i) => ({
+    pad: 0.035,
+    kick: true,
+    clap: "backbeat",
+    hats: "sixteenths",
+    openHat: opts.high || i % 2 === 1,
+    bass: "bounce",
+    stabs: true,
+    lead: i === 7 ? HOOK_END : HOOK[i % 4],
+    leadHigh: opts.high,
+    arp: opts.high ? ARP_UP : undefined,
+    crash: i === 0,
+    fill: i === 7 ? opts.last : undefined,
+    riser: i === 7 && opts.last === "bar",
+  }));
+
+export const SECTIONS: Section[] = [
+  {
+    name: "intro",
+    transpose: 0,
+    sweep: "open",
+    bars: bars(P1, 4, (i) => ({
+      pad: 0.06,
+      hats: "offbeat",
+      kick: i >= 2,
+      kickRest: i === 3,
+      bass: i >= 2 ? "roots" : undefined,
+      riser: i === 3,
+      fill: i === 3 ? "beat" : undefined,
+    })),
+  },
+  { name: "verse", transpose: 0, bars: verse(false) },
+  { name: "chorus", transpose: 0, bars: chorus({ last: "beat" }) },
+  {
+    name: "breakdown",
+    transpose: 0,
+    bars: bars(P2, 8, (i) => ({
+      pad: i < 4 ? 0.075 : 0.05,
+      hats: i < 2 ? undefined : i < 6 ? "offbeat" : "sixteenths",
+      clap: i >= 4 && i < 6 ? "halftime" : i >= 6 ? "backbeat" : undefined,
+      kick: i >= 6,
+      bass: i >= 4 ? "roots" : undefined,
+      bell: i < 6 ? BELL[i] : undefined,
+      fill: i === 7 ? "bar" : undefined,
+      riser: i === 7,
+    })),
+  },
+  { name: "verse 2", transpose: 0, bars: verse(true) },
+  { name: "chorus 2", transpose: 0, bars: chorus({ last: "bar" }) },
+  { name: "final chorus", transpose: 2, bars: chorus({ last: "beat", high: true }) },
+  {
+    name: "outro",
+    transpose: 2,
+    sweep: "close",
+    fadeOut: true,
+    bars: bars(["G", "A", "D", "D"], 4, (i) => ({
+      pad: 0.06,
+      kick: i < 2,
+      hats: i < 2 ? "eighths" : undefined,
+      bass: i < 2 ? "roots" : undefined,
+      bell: OUTRO[i],
+      crash: i === 0,
+    })),
+  },
+];
+
+/** Section start times in seconds, and the whole song's length. */
+export const SECTION_STARTS = SECTIONS.reduce<number[]>((acc, s, i) => {
+  acc.push(i === 0 ? 0 : acc[i - 1] + SECTIONS[i - 1].bars.length * BAR);
+  return acc;
+}, []);
+export const SONG_SECONDS = SECTIONS.reduce((t, s) => t + s.bars.length * BAR, 0);
 
 type Wave = "saw" | "square" | "tri" | "sine";
 type FilterType = "lowpass" | "highpass" | "bandpass";
@@ -147,11 +305,13 @@ const panGains = (pan: number): [number, number] => [
   Math.sin(((pan + 1) * Math.PI) / 4),
 ];
 
+
 interface Tone {
   t: number;
   len: number;
   freq: number;
-  waves: [Wave, number][]; // [shape, detune in cents]
+  /** [shape, detune in cents, frequency ratio (default 1), weight (default 1)] */
+  waves: [Wave, number, number?, number?][];
   peak: number;
   env: [number, number, number, number]; // attack, sustain, decay time constant, release (s)
   filter?: { type: FilterType; from: number; to: number; tau: number; q: number };
@@ -163,30 +323,40 @@ interface Tone {
   sends?: [Float32Array, number][];
 }
 
-export interface Loop {
+export interface Rendered {
   left: Float32Array;
   right: Float32Array;
-  /** Samples in one loop; the arrays are longer (the folded tail is left after it). */
+  /** Samples until the next section starts; the arrays run on for the tail. */
   length: number;
 }
+
+/** Soft limiter: transparent below 0.9, rounds off anything above. */
+const limit = (x: number) => {
+  const a = Math.abs(x);
+  return a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.1 * Math.tanh((a - 0.9) / 0.1));
+};
 
 // Hot loops update envelopes by multiplying each sample rather than calling
 // exp/pow, and write straight into one stereo mix: the kick's sidechain is
 // precomputed as a gain curve and applied as melodic notes are written.
-export function renderLoop(rate = 44100): Loop {
-  const total = Math.ceil((LOOP_SECONDS + TAIL) * rate);
-  const length = Math.round(LOOP_SECONDS * rate);
+export function renderSection(index: number, rate = 44100): Rendered {
+  const section = SECTIONS[index];
+  const tr = section.transpose;
+  const seconds = section.bars.length * BAR;
+  const length = Math.round(seconds * rate);
+  const total = length + Math.round(TAIL * rate);
   const at = (t: number) => Math.round(t * rate);
-  const rand = prng(116);
+  const rand = prng(116 + index * 7919);
 
   const left = new Float32Array(total);
   const right = new Float32Array(total);
   const verbSend = new Float32Array(total);
   const delaySend = new Float32Array(total);
 
-  // Kicks: every beat from bar 3, except the intro's last beat (left for the fill).
   const kicks: number[] = [];
-  for (let b = 2; b < BARS; b++) for (let k = 0; k < 4; k++) if (!(b === 3 && k === 3)) kicks.push(b * BAR + k * BEAT);
+  section.bars.forEach((bar, b) => {
+    if (bar.kick) for (let k = 0; k < 4; k++) if (!(bar.kickRest && k === 3)) kicks.push(b * BAR + k * BEAT);
+  });
 
   // Sidechain curve: 0.38 for 20 ms after each kick, then back towards 1.
   const duck = new Float32Array(total);
@@ -220,8 +390,9 @@ export function renderLoop(rate = 44100): Loop {
     const [gl, gr] = panGains(n.pan ?? 0);
     const nw = n.waves.length;
     const kinds = n.waves.map((w) => w[0]);
+    const weights = n.waves.map((w) => w[3] ?? 1);
     const phases = n.waves.map((_, k) => k / nw);
-    const incs = n.waves.map(([, cents]) => (n.freq * 2 ** (cents / 1200)) / rate);
+    const incs = n.waves.map(([, cents, ratio]) => (n.freq * (ratio ?? 1) * 2 ** (cents / 1200)) / rate);
     const fl = n.filter;
     const f = fl ? new Biquad(fl.type, rate) : null;
     const [attack, sustain, tau, release] = n.env;
@@ -234,7 +405,6 @@ export function renderLoop(rate = 44100): Loop {
     const vibrato = n.vibrato ?? 0;
     const vibW = (2 * Math.PI * 5.2) / rate;
     const ducked = n.ducked === true;
-    // Up to two sends; unrolled so the inner loop has no per-sample array walk.
     const [s0, a0] = sends[0] ?? [null, 0];
     const [s1, a1] = sends[1] ?? [null, 0];
     let dec = 1 - sustain; // (1 - sustain) * e^(-(t - attack) / tau)
@@ -247,7 +417,7 @@ export function renderLoop(rate = 44100): Loop {
       let x = 0;
       for (let k = 0; k < nw; k++) {
         const dt = incs[k] * vib;
-        x += wave(kinds[k], phases[k], dt);
+        x += wave(kinds[k], phases[k], dt) * weights[k];
         const p = phases[k] + dt;
         phases[k] = p >= 1 ? p - 1 : p;
       }
@@ -344,26 +514,29 @@ export function renderLoop(rate = 44100): Loop {
 
   const hat = (t0: number, vel: number, open: boolean) => hiss(t0, open ? 0.2 : 0.045, "highpass", 7800, 0.7, vel, 0.18);
 
-  // The pad: one held chord per bar, fading in at the start and out before the
-  // loop point, so the seam is clean.
+  // The pad: one held chord per bar. It fades in at the start of the section
+  // and rings 0.3 s into the tail, so consecutive sections crossfade.
   {
-    const level = (t: number) => {
-      if (t < 0.35) return (0.06 * t) / 0.35;
-      if (t < 4 * BAR - 0.1) return 0.06;
-      if (t < 4 * BAR) return 0.06 - (0.025 * (t - (4 * BAR - 0.1))) / 0.1;
-      if (t < LOOP_SECONDS - 0.3) return 0.035;
-      return Math.max(0, (0.035 * (LOOP_SECONDS - t)) / 0.3);
-    };
     const f = new Biquad("lowpass", rate);
     f.set(1500, 0.7);
     const phases = new Float64Array(6).map((_, k) => k / 6);
-    // Phase increments per chord: three notes, each as a ±11-cent pair.
-    const incs = CHORDS.map((c) =>
-      Array.from({ length: 6 }, (_, k) => (hz(c.notes[k >> 1] - 12) * 2 ** ((k & 1 ? 11 : -11) / 1200)) / rate),
+    const incs = section.bars.map((bar) =>
+      Array.from(
+        { length: 6 },
+        (_, k) => (hz(CHORDS[bar.chord].notes[k >> 1] - 12 + tr) * 2 ** ((k & 1 ? 11 : -11) / 1200)) / rate,
+      ),
     );
-    for (let i = 0; i < length; i++) {
-      const t = i / rate;
-      const inc = incs[Math.floor(t / BAR) % 4];
+    const fadeIn = Math.round(0.35 * rate);
+    const fadeOut = Math.round(0.3 * rate);
+    const smooth = 1 - Math.exp(-1 / (0.1 * rate));
+    let level = section.bars[0].pad;
+    const end = length + fadeOut;
+    const barN = BAR * rate;
+    for (let i = 0; i < end; i++) {
+      const b = Math.min(section.bars.length - 1, Math.floor(i / barN));
+      level += (section.bars[b].pad - level) * smooth;
+      const edge = i < fadeIn ? i / fadeIn : i >= length ? 1 - (i - length) / fadeOut : 1;
+      const inc = incs[b];
       let x = 0;
       for (let k = 0; k < 6; k++) {
         const p = phases[k];
@@ -371,8 +544,7 @@ export function renderLoop(rate = 44100): Loop {
         const q = p + inc[k];
         phases[k] = q >= 1 ? q - 1 : q;
       }
-      // Summed, not averaged: the pad carries the intro on its own.
-      x = f.run(x) * level(t);
+      x = f.run(x) * level * edge;
       left[i] += x * 0.707 * duck[i];
       right[i] += x * 0.707 * duck[i];
       verbSend[i] += x * 0.5;
@@ -381,36 +553,48 @@ export function renderLoop(rate = 44100): Loop {
 
   // Levels are set for phone speakers, which barely play below ~150 Hz:
   // kick and bass sit back, the mids and hats carry the track.
-  kicks.forEach((t) => kick(t, t < 4 * BAR ? 0.55 : 0.7));
+  const quietKick = section.name === "intro" || section.name === "outro";
+  kicks.forEach((t) => kick(t, quietKick ? 0.55 : 0.7));
 
-  for (let b = 0; b < BARS; b++) {
+  section.bars.forEach((bar, b) => {
     const t0 = b * BAR;
     const beat = (x: number) => t0 + x * BEAT;
-    const c = CHORDS[b % 4];
-    const drop = b >= 4;
-    const fill = b === 3 || b === BARS - 1;
+    const c = CHORDS[bar.chord];
+    const notes = c.notes.map((m) => m + tr);
 
-    for (let s = 0; s < 16; s++) {
-      if (drop) {
-        if (s === 15 && b % 2 === 1) continue; // the open hat on 14 rings into it
-        const open = s === 14 && b % 2 === 1;
-        hat(beat(s / 4), [0.11, 0.07, 0.24, 0.07][s % 4] * (open ? 1.4 : 1), open);
-      } else if (s % 4 === 2) {
-        hat(beat(s / 4), 0.22, false);
+    if (bar.hats) {
+      for (let s = 0; s < 16; s++) {
+        if (bar.hats === "sixteenths") {
+          if (bar.openHat && s === 15) continue; // the open hat on 14 rings into it
+          const open = bar.openHat === true && s === 14;
+          hat(beat(s / 4), [0.11, 0.07, 0.24, 0.07][s % 4] * (open ? 1.4 : 1), open);
+        } else if (bar.hats === "eighths" && s % 2 === 0) {
+          hat(beat(s / 4), s % 4 === 2 ? 0.22 : 0.1, false);
+        } else if (bar.hats === "offbeat" && s % 4 === 2) {
+          hat(beat(s / 4), 0.22, false);
+        }
       }
     }
 
-    if (b >= 2) {
+    if (bar.clap === "backbeat") {
+      clap(beat(1), 0.9);
+      if (!bar.fill) clap(beat(3), 0.9);
+    } else if (bar.clap === "halftime") {
+      clap(beat(2), 0.9);
+    }
+
+    if (bar.bass) {
       for (let e = 0; e < 8; e++) {
-        if (!drop && e % 2) continue;
+        const bounce = bar.bass === "bounce";
+        if (!bounce && e % 2) continue;
         tone({
           t: beat(e / 2),
           len: BEAT * 0.45,
-          freq: hz(c.root + (drop && e % 2 ? 12 : 0)),
+          freq: hz(c.root + tr + (bounce && e % 2 ? 12 : 0)),
           // A filtered saw alone: its harmonics carry the bass on phone speakers,
           // where a sine at the fundamental (49-73 Hz) would be inaudible.
           waves: [["saw", 0]],
-          peak: (drop ? (e % 2 ? 0.26 : 0.34) : 0.3) * 0.8,
+          peak: (bounce ? (e % 2 ? 0.26 : 0.34) : 0.3) * 0.8,
           env: [0.006, 1, 1, 0.03],
           filter: { type: "lowpass", from: 1300, to: 360, tau: 0.06, q: 1.4 },
           ducked: true,
@@ -418,11 +602,9 @@ export function renderLoop(rate = 44100): Loop {
       }
     }
 
-    if (drop) {
-      clap(beat(1), 0.9);
-      if (!fill) clap(beat(3), 0.9);
+    if (bar.stabs) {
       for (const x of STABS) {
-        c.notes.forEach((m, k) =>
+        notes.forEach((m, k) =>
           tone({
             t: beat(x),
             len: BEAT * 0.3 + 0.08,
@@ -439,16 +621,16 @@ export function renderLoop(rate = 44100): Loop {
       }
     }
 
-    if (b >= 4 && b < 8) {
-      const tones = [...c.notes, c.notes[0] + 12];
-      const order = [0, 1, 2, 3, 2, 1];
+    if (bar.arp) {
+      const tones = [...notes, notes[0] + 12];
+      const order = bar.arp;
       for (let s = 0; s < 16; s++) {
         tone({
           t: beat(s / 4),
           len: BEAT / 4 - 0.004,
           freq: hz(tones[order[s % order.length]] + 12),
           waves: [["square", 0]],
-          peak: 0.075,
+          peak: bar.lead ? 0.045 : 0.075, // under the lead in the final chorus
           env: [0.003, 0.25, 0.04, 0.03],
           filter: { type: "lowpass", from: 2600, to: 700, tau: 0.06, q: 0.7 },
           pan: s % 2 ? 0.25 : -0.25,
@@ -458,26 +640,60 @@ export function renderLoop(rate = 44100): Loop {
       }
     }
 
-    if (b >= 8) {
-      for (const [x, m, len] of b === BARS - 1 ? HOOK_END : HOOK[b % 4]) {
+    if (bar.lead) {
+      for (const [x, m, len] of bar.lead) {
+        for (const up of bar.leadHigh ? [0, 12] : [0]) {
+          tone({
+            t: beat(x),
+            len: len * BEAT - 0.005,
+            freq: hz(m + tr + up),
+            waves: [["saw", -6], ["saw", 6]],
+            peak: up ? 0.07 : 0.15,
+            env: [0.012, 0.75, 0.1, 0.04],
+            filter: { type: "lowpass", from: 4200, to: 2400, tau: 0.12, q: 1 },
+            pan: up ? 0.2 : 0,
+            vibrato: 7,
+            ducked: true,
+            sends: [[delaySend, 0.5], [verbSend, 0.3]],
+          });
+        }
+      }
+    }
+
+    if (bar.answer) {
+      for (const [x, m, len] of bar.answer) {
         tone({
           t: beat(x),
-          len: len * BEAT - 0.005,
-          freq: hz(m),
-          waves: [["saw", -6], ["saw", 6]],
-          peak: 0.15,
-          env: [0.012, 0.75, 0.1, 0.04],
-          filter: { type: "lowpass", from: 4200, to: 2400, tau: 0.12, q: 1 },
-          vibrato: 7,
+          len: len * BEAT - 0.01,
+          freq: hz(m + tr - 12),
+          waves: [["square", 0], ["tri", 5]],
+          peak: 0.09,
+          env: [0.006, 0.4, 0.12, 0.05],
+          filter: { type: "lowpass", from: 2200, to: 900, tau: 0.1, q: 0.8 },
+          pan: -0.3,
           ducked: true,
-          sends: [[delaySend, 0.5], [verbSend, 0.3]],
+          sends: [[delaySend, 0.4]],
         });
       }
     }
 
-    // A riser builds into the drop; the last bar only gets the snare fill,
-    // since the loop goes back to the quiet intro after it.
-    if (b === 3) {
+    if (bar.bell) {
+      for (const [x, m, len] of bar.bell) {
+        // Sine partials at 1x and 3x with a faint 4.2x: a soft glockenspiel.
+        tone({
+          t: beat(x),
+          len: Math.max(len * BEAT, 0.9),
+          freq: hz(m + tr),
+          waves: [["sine", 0, 1, 1], ["sine", 0, 3, 0.35], ["sine", 0, 4.2, 0.12]],
+          peak: 0.33,
+          env: [0.003, 0, 0.35, 0.1],
+          pan: 0.15,
+          sends: [[verbSend, 0.6], [delaySend, 0.3]],
+        });
+      }
+    }
+
+    if (bar.riser) {
       const i0 = at(t0);
       const n = at(t0 + BAR) - i0;
       const f = new Biquad("bandpass", rate);
@@ -491,9 +707,10 @@ export function renderLoop(rate = 44100): Loop {
         right[i0 + j] += x;
       }
     }
-    if (fill) for (let s = 12; s < 16; s++) snare(beat(s / 4), 0.25 + (s - 12) * 0.12);
-    if (b === 4) hiss(t0, 2, "highpass", 5200, 0.5, 0.3, -0.2, [[verbSend, 0.4]]);
-  }
+    if (bar.fill === "beat") for (let s = 12; s < 16; s++) snare(beat(s / 4), 0.25 + (s - 12) * 0.12);
+    if (bar.fill === "bar") for (let s = 0; s < 16; s++) snare(beat(s / 4), 0.12 + s * 0.035);
+    if (bar.crash) hiss(t0, 2, "highpass", 5200, 0.5, 0.3, -0.2, [[verbSend, 0.4]]);
+  });
 
   // Ping-pong delay, dotted eighth, darkened on each repeat; ducks with the music.
   {
@@ -550,14 +767,15 @@ export function renderLoop(rate = 44100): Loop {
     }
   }
 
-  // The intro's low-pass sweep: 380 Hz opening to 18 kHz over the first 4 bars.
-  {
+  // Low-pass sweep: the intro opens from 380 Hz to 18 kHz, the outro closes back.
+  if (section.sweep) {
     const sl = new Biquad("lowpass", rate);
     const sr = new Biquad("lowpass", rate);
-    const end = at(4 * BAR);
+    const end = section.sweep === "open" ? length : total;
     for (let i = 0; i < end; i++) {
       if ((i & 31) === 0) {
-        const f = 380 * (18000 / 380) ** (i / end);
+        const p = Math.min(1, i / length);
+        const f = section.sweep === "open" ? 380 * (18000 / 380) ** p : 18000 * (500 / 18000) ** p;
         sl.set(f, 0.9);
         sr.set(f, 0.9);
       }
@@ -583,17 +801,12 @@ export function renderLoop(rate = 44100): Loop {
     }
   }
 
-  // Fold the tail onto the start so the loop is seamless, then normalise.
-  for (let i = length; i < total; i++) {
-    left[i - length] += left[i];
-    right[i - length] += right[i];
-  }
-  let peak = 0;
-  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-  const gain = peak > 0 ? PEAK / peak : 1;
-  for (let i = 0; i < length; i++) {
-    left[i] *= gain;
-    right[i] *= gain;
+  // Same gain for every section; the outro fades out over its last two bars.
+  const fadeStart = section.fadeOut ? length - Math.round(2 * BAR * rate) : total;
+  for (let i = 0; i < total; i++) {
+    const fade = i < fadeStart ? 1 : Math.max(0, 1 - (i - fadeStart) / (length - fadeStart));
+    left[i] = limit(left[i] * OUTPUT_GAIN * fade);
+    right[i] = limit(right[i] * OUTPUT_GAIN * fade);
   }
   return { left, right, length };
 }

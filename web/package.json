@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/compress.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "preview": "vite preview",
     "e2e": "node e2e/mobile.mjs && node e2e/interactions.mjs"

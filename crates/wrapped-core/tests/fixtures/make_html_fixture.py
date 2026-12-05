@@ -95,7 +95,18 @@ def main():
         msg(ME, "2025-01-04 09:02", f'<div><audio src="{inbox}/{nik}/audio/1.mp4" controls="controls"></audio></div>'),
     ]
     pager = '<div class="_7s7q"><a class="_42ft selected" href="message_1.html">1</a></div>'
-    write(f"{inbox}/{nik}/message_1.html", "nikhil 1", "".join(reversed(chat)) + pager)
+    # Real exports sometimes wrap the title in invisible left-to-right marks.
+    write(f"{inbox}/{nik}/message_1.html", "\u200enikhil 1\u200e", "".join(reversed(chat)) + pager)
+
+    # A one-to-one chat where the other person changed their display name.
+    write(f"{inbox}/dev_321/message_1.html", "dev",
+          msg(ME, "2025-04-02 10:05", text("hey dev")) + msg("dev", "2025-04-02 10:00", text("new name msg"))
+          + msg("dev 🌙", "2025-04-01 10:00", text("old name msg")))
+    # A group whose title happens to be one member's name; carol also has her
+    # own one-to-one chat, so she is a real third person.
+    write(f"{inbox}/sam_654/message_1.html", "sam",
+          msg("carol", "2025-05-01 12:01", text("yo")) + msg("sam", "2025-05-01 12:00", text("hi all")))
+    write(f"{inbox}/carol_987/message_1.html", "carol", msg("carol", "2025-05-02 09:00", text("dm hi")))
 
     write(
         "your_instagram_activity/messages/message_requests/stranger_456/message_1.html",

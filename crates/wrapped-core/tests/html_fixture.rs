@@ -74,7 +74,7 @@ fn recognised_as_html_with_owner() {
     assert_eq!(e.format, Format::Html);
     assert!(e.minute_precision);
     assert_eq!(e.owner.as_deref(), Some("_kat"));
-    assert_eq!(e.threads.len(), 3);
+    assert_eq!(e.threads.len(), 6);
 }
 
 #[test]
@@ -122,24 +122,43 @@ fn first_message_lands_in_local_time() {
 #[test]
 fn chats_and_group_detection() {
     let m = wrapped().messages.unwrap();
-    assert_eq!((m.sent, m.received, m.chats), (6, 5, 3));
+    assert_eq!((m.sent, m.received, m.chats), (7, 10, 6));
     let top: Vec<(&str, bool, u32)> = m
         .top_chats
         .iter()
         .map(|c| (c.name.as_str(), c.is_group, c.total))
         .collect();
-    // The squad chat has only two speakers but a group title, so it must not
-    // merge into the one-to-one chat with nikhil 1.
+    // nikhil 1: title wrapped in invisible marks, still a DM.
+    // dev: one person under two display names, still a DM, one chat.
+    // sam: titled after a member, but carol is a real third person: group.
+    // squad: only two speakers, but a group title: group.
     assert_eq!(
         top,
         [
             ("nikhil 1", false, 8),
+            ("dev", false, 3),
+            ("sam", true, 2),
             ("squad 🎉", true, 2),
-            ("stranger", false, 1)
+            ("carol", false, 1),
         ]
     );
     let g = m.group_mvp.unwrap();
-    assert_eq!((g.total, g.sent), (2, 1));
+    assert_eq!((g.name.as_str(), g.total, g.sent), ("sam", 2, 0));
+}
+
+#[test]
+fn renamed_person_is_merged_into_one_dm() {
+    let e = load();
+    let dev = e.threads.iter().find(|t| t.title == "dev").unwrap();
+    assert!(!dev.is_group());
+    let senders: std::collections::BTreeSet<&str> =
+        dev.messages.iter().map(|m| m.sender.as_str()).collect();
+    assert_eq!(senders, ["_kat", "dev"].into_iter().collect());
+    let nik = e.threads.iter().find(|t| t.key.contains("nikhil")).unwrap();
+    assert_eq!(
+        nik.title, "nikhil 1",
+        "invisible marks are stripped from titles"
+    );
 }
 
 #[test]
@@ -234,8 +253,8 @@ fn events_posts_dedupe_and_insights_ignored() {
 #[test]
 fn activity_counts_own_actions() {
     let a = wrapped().activity.unwrap();
-    // 6 sent messages + 2 likes + 1 follow + 1 post + 3 stories.
-    assert_eq!(a.actions, 13);
+    // 7 sent messages + 2 likes + 1 follow + 1 post + 3 stories.
+    assert_eq!(a.actions, 14);
     let t = wrapped().time_spent.unwrap();
     assert!(t.method.minute_precision);
 }

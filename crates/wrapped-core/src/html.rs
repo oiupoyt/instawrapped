@@ -217,8 +217,20 @@ pub(crate) fn parse_date(s: &str) -> Option<Ms> {
 /// The chat title from the page header.
 fn title(root: &El) -> Option<String> {
     root.find("h1")
-        .map(|h| h.texts().join(" "))
+        .map(|h| clean_name(&h.texts().join(" ")))
         .filter(|t| !t.is_empty())
+}
+
+/// Removes invisible direction and joiner marks that Meta wraps around some
+/// names (`\u{200e}name\u{200e}`), so the title and sender of one person match.
+pub(crate) fn clean_name(s: &str) -> String {
+    s.chars()
+        .filter(|c| {
+            !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// Messages from one `message_N.html`, oldest first, timestamps naive.
@@ -233,7 +245,7 @@ pub(crate) fn messages(root: &El) -> (Option<String>, Vec<Message>) {
         .elements()
         .filter_map(|block| {
             let kids: Vec<&El> = block.elements().collect();
-            let sender = kids.first().filter(|e| e.name == "h2")?.texts().join(" ");
+            let sender = clean_name(&kids.first().filter(|e| e.name == "h2")?.texts().join(" "));
             let ts = kids.last().and_then(|e| parse_date(&e.texts().join(" ")))?;
             let content = (kids.len() >= 3).then(|| kids[1]);
             Some(message(sender, ts, content))

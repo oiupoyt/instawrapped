@@ -323,9 +323,7 @@ impl ExportBuilder {
                 .push("could not tell which DM sender is you; message stats are skipped".into());
         }
         if use_html && let Some(me) = owner.as_deref() {
-            threads
-                .iter_mut()
-                .for_each(|t| t.group_hint = Some(html_is_group(t, me)));
+            classify_html_chats(&mut threads, me);
         }
         let mut events = self.events;
         events.sort_by_key(|e| e.ts);
@@ -342,15 +340,83 @@ impl ExportBuilder {
     }
 }
 
-/// HTML chats list no participants, only who spoke. Two or more other
-/// speakers make a group; with one, a title that is not that person's name
-/// (a group name) does too.
-fn html_is_group(t: &Thread, owner: &str) -> bool {
-    let others: Vec<&String> = t.participants.iter().filter(|p| *p != owner).collect();
-    match others.as_slice() {
-        [] => false,
-        [one] => !t.title.is_empty() && t.title != **one,
-        _ => true,
+/// HTML chats list no participants, only who spoke and the chat title. A
+/// one-to-one chat is titled with the other person's name, and that person
+/// can appear under several display names if they renamed during the year.
+///
+/// So a chat is one-to-one when its title matches a speaker, none of the other
+/// names is someone with their own one-to-one chat (a real third person), and
+/// the other names look like old names: they sent under 20% of the other
+/// side's messages, or all of them before the title name first appears.
+/// All of that person's names are then merged into the title name.
+/// Everything else with two or more other speakers, or a title nobody spoke
+/// under, is a group.
+fn classify_html_chats(threads: &mut [Thread], owner: &str) {
+    let others = |t: &Thread| -> BTreeMap<String, usize> {
+        let mut by: BTreeMap<String, usize> = BTreeMap::new();
+        for m in t
+            .messages
+            .iter()
+            .filter(|m| m.sender != owner && !m.sender.is_empty())
+        {
+            *by.entry(m.sender.clone()).or_default() += 1;
+        }
+        by
+    };
+    // People who are the only other speaker somewhere are certainly real.
+    let partners: HashSet<String> = threads
+        .iter()
+        .filter_map(|t| {
+            let o = others(t);
+            (o.len() == 1).then(|| o.into_keys().next()).flatten()
+        })
+        .collect();
+
+    for t in threads.iter_mut() {
+        let by = others(t);
+        let total: usize = by.values().sum();
+        let dm_name = match by.get(&t.title) {
+            _ if by.is_empty() => None,
+            Some(&n) => {
+                let real_third = by.keys().any(|k| *k != t.title && partners.contains(k));
+                // Messages are sorted, so the first one under the title name
+                // marks when that name started being used.
+                let started = t
+                    .messages
+                    .iter()
+                    .find(|m| m.sender == t.title)
+                    .map(|m| m.ts);
+                let old_names_first = t
+                    .messages
+                    .iter()
+                    .filter(|m| m.sender != owner && m.sender != t.title)
+                    .all(|m| started.is_some_and(|s| m.ts <= s));
+                let looks_renamed = n * 5 >= total * 4 || old_names_first;
+                (by.len() == 1 || (looks_renamed && !real_third)).then(|| t.title.clone())
+            }
+            None if by.len() == 1 && t.title.is_empty() => by.keys().next().cloned(),
+            None => {
+                t.group_hint = Some(true);
+                continue;
+            }
+        };
+        match (dm_name, by.is_empty()) {
+            (Some(name), _) => {
+                for m in t.messages.iter_mut().filter(|m| m.sender != owner) {
+                    m.sender = name.clone();
+                }
+                for r in t.messages.iter_mut().flat_map(|m| m.reactions.iter_mut()) {
+                    if r.actor != owner && by.contains_key(&r.actor) {
+                        r.actor = name.clone();
+                    }
+                }
+                t.participants = vec![owner.to_string(), name];
+                t.group_hint = Some(false);
+            }
+            // Only you spoke: the title names the other person.
+            (None, true) => t.group_hint = Some(false),
+            (None, false) => t.group_hint = Some(true),
+        }
     }
 }
 
